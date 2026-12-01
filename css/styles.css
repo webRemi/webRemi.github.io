@@ -1020,3 +1020,7 @@ fieldset fieldset {
         padding: 0;
     }
 }
+
+.important {
+    display: inline;
+}
