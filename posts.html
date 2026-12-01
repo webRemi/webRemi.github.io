@@ -38,6 +38,82 @@
                 <a href="mailto:webcnremi@gmail.com">Contact</a>
             </div>
         </fieldset>
+    <fieldset>
+        <h1>Kerberoasting 1: When the AES salt misleads you.</h1>
+        <p class="date">Written on 2026-12-01</p>
+        <h2>Resume</h2>
+        <p>Cracking a Kerberos TGS AES256 hash that looked uncrackable, until we found the real problem was the salt case, not the password.</p>
+        <div class="show-more" id="show-more-4">
+            <h2>Intro</h2>
+            <p>Using the pattern we found earlier, we reused the account we already had to query the directory and pull a TGS hash for a service account. Easy win, we thought. But hashcat kept telling us Exhausted while the password actually worked to authenticate. Something was off, so we stopped trusting the tool and looked closer at the hash type and the salt. This post shows how a simple case difference in the salt can make a hash look protected when it is not.</p>
+            <h2>The hash</h2>
+            <p>We recovered a TGS-REP for a service account. The line below is anonymized and only illustrative.</p>
+            <div class="code">
+                <div class="output">
+                    <pre>
+    $krb5tgs$18$SvcAdmin$LAB.LOCAL$*LAB.LOCAL/SvcAdmin*$&lt;masked checksum&gt;$&lt;masked encrypted data&gt;
+                    </pre>
+                </div>
+            </div>
+            <p>Hashcat showed the right mode for a Kerberos AES256 TGS, but finished without a match.</p>
+            <div class="code">
+                <div class="output">
+                    <pre>
+    Session..........: hashcat
+    Status...........: Exhausted
+    Hash.Mode........: 19700 (Kerberos 5, etype 18, TGS-REP)
+                    </pre>
+                </div>
+            </div>
+            <h2>Looking at the KDC</h2>
+            <p>An Exhausted result is not proof that a password is strong. So we captured the Kerberos traffic on port 88 during a ticket request. The domain controller answered with a PREAUTH_REQUIRED error, and in the PA-ETYPE-INFO2 field we found the salt the KDC itself uses.</p>
+            <div class="code">
+                <div class="output">
+                    <pre>
+    error-code: eRR-PREAUTH-REQUIRED (25)
+    realm: LAB.LOCAL
+    PA-DATA: pA-ETYPE-INFO2
+    etype: eTYPE-AES256-CTS-HMAC-SHA1-96 (18)
+    salt: LAB.LOCALsvcadmin
+                    </pre>
+                </div>
+            </div>
+            <p>The salt said svcadmin in lowercase, while the matching field in our hash had SvcAdmin. For AES Kerberos the salt is part of the key derivation, so this case difference stopped hashcat from deriving the right AES key.</p>
+            <h2>The fix</h2>
+            <p>We changed only that field, leaving the SPN and the encrypted data untouched.</p>
+            <div class="code">
+                <div class="output">
+                    <pre>
+    Before: $krb5tgs$18$SvcAdmin$LAB.LOCAL$*LAB.LOCAL/SvcAdmin*$...
+    After:  $krb5tgs$18$svcadmin$LAB.LOCAL$*LAB.LOCAL/SvcAdmin*$...
+                    </pre>
+                </div>
+            </div>
+            <p>After this correction the cracking worked and we recovered the password of the account, which held Domain Admin rights. The final output is anonymized.</p>
+            <div class="code">
+                <div class="output">
+                    <pre>
+    Session..........: hashcat
+    Status...........: Cracked
+    Recovered........: 1/1 Digests
+    Password.........: [masked]
+                    </pre>
+                </div>
+            </div>
+            <h2>Conclusion</h2>
+            <p>At first the hash looked like it was resisting every attempt. By pushing the analysis all the way to the KDC response, we found the problem was the salt case, not the password. An Exhausted result is not enough to conclude an account is protected: you also have to check the hash format and the Kerberos parameters in use.</p>
+            <h2>Anonymization</h2>
+            <p>LAB.LOCAL, SvcAdmin, the IP address, the checksum, the encrypted data and the password are examples or masked values. The hash line above is illustrative.</p>
+        </div>
+        <div class="info">
+            <p>Active Directory</p>
+            <p>Kerberos</p>
+            <p>Kerberoasting</p>
+            <p>Hashcat</p>
+            <p>AES salt</p>
+        </div><input classe="fleche bas" id="button-more" type="button" value="&#9660;">
+    </fieldset>
+        </fieldset>
         <fieldset>
             <h1>Exploit 1: Stack buffer overflow.</h1>
             <p class="date">Written on 2024-11-30</p>
