@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8">
+        <meta name="viewport" 
+            content="width=device-width, initial-scale=1.0">
+        <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;700&family=Roboto:wght@400;700&family=Lato:wght@400;700&family=Source+Sans+Pro:wght@400;700&family=Muli:wght@400;700&display=swap" rel="stylesheet">
+        <link rel="stylesheet" type="text/css" href="css/styles.css">
+        <title>ASX</title>
+    </head>
+    <body>
+        <div class="main">
+            <fieldset>
+                <span><p>Dark:</p>
+                <button id="dark" class="dark" onclick="myFunction()">0</button></span>
+                <div class="profile">
+                        <a href="index.html"><img src="assets/general/asx.png" id ="profileImg"></a>
+                </div>
+                <div class="name">
+                    <h1><a href="index.html">ASX</a></h1>
+                </div>
+                <div class="quote">
+                    <p id="quote"><strong></strong></p>
+                </div>
+                <div class="nav">
+                        <a href="posts.html">Posts</a>
+                        <a href="projects.html">Projects</a>
+                        <a href="about.html">About</a>
+                <a href="playground.html">Playground</a>
+                </div>
+                <div class="nav">
+                    <a href="https://github.com/webRemi">Github</a>
+                    <a href="https://www.linkedin.com/in/remi-cantigneaux">LinkedIn</a>
+                    <a href="mailto:cantigneaux.r@gmail.com">Contact</a>
+                </div>
+                </fieldset>
+            <fieldset>
+                <h1>Playground</h1>
+                <p class="date">Crackme from Reversing 1, compiled from C to WebAssembly</p>
+                <p>This is the license checker from my <a href="posts.html">Reversing 1</a> write-up. Same C code, compiled to WebAssembly with clang, running directly in your browser. Try to find the key.</p>
+                <div class="code terminal" id="crackme">
+                    <div class="command">
+                        <p>asx@cortex:~/reversing$ ./licenseChecker</p>
+                    </div>
+                    <div class="output">
+                        <pre id="crackme-out"></pre>
+                        <form id="crackme-form" autocomplete="off">
+                            <label for="crackme-in">&gt; Enter the license key: </label><input id="crackme-in" type="text" maxlength="60" spellcheck="false" autocapitalize="off">
+                        </form>
+                    </div>
+                </div>
+                <p>Want to reverse it yourself? Grab the <a href="playground/licenseChecker.wasm">licenseChecker.wasm</a> and its <a href="playground/licenseChecker.c">source</a>.</p>
+            </fieldset>
+            </div>
+        <script src="js/script.js"></script>
+        <script src="js/playground.js"></script>
+    </body>
+</html>
