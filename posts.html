@@ -147,7 +147,7 @@
             <div class="show-more" id="show-more-3">
                 <h2>Program</h2>
                 <li>File: Elf x86_64</li>
-                <li>Porection: NX</li>
+                <li>Protection: NX</li>
                 <h2>Info</h2>
                 <p>You can download the binary here: <a href="https://github.com/webRemi/Exploit/blob/main/exploit1/vuln">vuln</a></p>
                 <h2>Process</h2>
@@ -310,7 +310,7 @@ DESCRIPTION
                         <pre data-hl="1">-rwsr-xr-x 1 root root 15912 nov 30 19:36 vuln</pre>
                     </div>
                 </div>
-                <p>Wait... The binary file is has the setuid bit set, this means by exploiting it we could gain root privileges. Since the file will run under the privileges of his owner in our case root. This will so call execve who will execute /bin/bash and this will drop us a root shell.</p>
+                <p>Wait... The binary file has the setuid bit set, this means by exploiting it we could gain root privileges. Since the file will run under the privileges of his owner in our case root. This will so call execve who will execute /bin/bash and this will drop us a root shell.</p>
                 <p>Before doing anything we will analyze current protections. I will use checksec tool for this.</p>
                 <div class="code">
                     <div class="command">
@@ -326,7 +326,7 @@ DESCRIPTION
     Stripped:   No</pre>
                     </div>
                 </div>
-                <p>Perfect, seems the only protection is NX who stands for No-Executable Stack, since we will not executing injected shellcode we dont care about this one for now.</p>
+                <p>Perfect, seems the only protection is NX who stands for No-Executable Stack, since we will not executing injected shellcode we don't care about this one for now.</p>
                 <div class="code">
                     <div class="command">
                         <p>(.venv) asx@cortex:~/exploit$ python -c 'print("A"*400)' | ./vuln</p>
@@ -337,13 +337,13 @@ DESCRIPTION
 Segmentation fault</pre>
                     </div>
                 </div>
-                <p>Let's try to enter a enormous amount of A to trigger a seg fault by overflowing the buffer.</p>
+                <p>Let's try to enter an enormous amount of A to trigger a seg fault by overflowing the buffer.</p>
                 <p>We successfully overwriting the buffer, we will now need 3 informations to exploit the program.</p>
                 <li>Input buffer</li>
                 <li>Return address</li>
                 <li>Address of shell function</li>
-                <p>The Return address minus the start of the input buffer will give us the offset and we will overwrite the return address with the address of the shell funciton.</p>
-                <p>Let's hunt theses 3 addresses.</p>
+                <p>The Return address minus the start of the input buffer will give us the offset and we will overwrite the return address with the address of the shell function.</p>
+                <p>Let's hunt these 3 addresses.</p>
                 <h2>The input buffer</h2>
                 <p>To obtain the input buffer address there multiple ways, my favorite is to break after the read call and to analyze the stack.</p>
                 <div class="code">
@@ -396,7 +396,7 @@ INFO: hit breakpoint at: 0x40116a</pre>
                 </div>
                 <p>Input buffer = 0x7ffecc4f6af0</p>
                 <h2>The return address</h2>
-                <p>To obtain the return address there also a way i love a lot, by breaking at ret and analyzing the stack pointer you can obtain this return address.</p>
+                <p>To obtain the return address there also a way I love a lot, by breaking at ret and analyzing the stack pointer you can obtain this return address.</p>
                 <div class="code">
                     <div class="command">
                         <p>[0x00401146]&gt; pdf</p>
@@ -444,7 +444,7 @@ INFO: hit breakpoint at: 0x40118e</pre>
                 </div>
                 <p>Return address = 0x7ffecc4f6bf8</p>
                 <h2>Calculating the offset</h2>
-                <p>To calculate the offset i use a homemade program written in C who is a simple hex calculator. This is really useful in multiple tasks.</p>
+                <p>To calculate the offset I use a homemade program written in C who is a simple hex calculator. This is really useful in multiple tasks.</p>
                 <p>This famous tool can be downloaded here <a href="https://github.com/webRemi/hexaCalc">HexaCalc</a></p>
                 <div class="code">
                     <div class="command">
@@ -461,10 +461,10 @@ INFO: hit breakpoint at: 0x40118e</pre>
                     </div>
                 </div>
                 <p>The offset is obtained by calculating the return address minus the input buffer address.</p>
-                <p>Its then needed to convert the hexadecimal in decimal you can use rax2 who do an awesome work. I greatly advise you to add rax2 in your arsenal.</p>
+                <p>It's then needed to convert the hexadecimal in decimal you can use rax2 who do an awesome work. I greatly advise you to add rax2 in your arsenal.</p>
                 <p>Offset = 108</p>
                 <h2>The shell address</h2>    
-                <p>Since protections like PIE is disabled on this binary we can use afl from radare2 tool to get the address of the shell function. Since it is not possible to use this method when its a Position Independant Binary i will overview in next posts how to bypass PIE protected binaries.</p>
+                <p>Since protections like PIE is disabled on this binary we can use afl from radare2 tool to get the address of the shell function. Since it is not possible to use this method when it's a Position Independent Binary I will overview in next posts how to bypass PIE protected binaries.</p>
                 <div class="code">
                     <div class="command">
                         <p>[0x0040118e]&gt; afl</p>
@@ -589,9 +589,9 @@ void shell() {
                 </div>
                 <p>You can download the source code here: <a href="https://github.com/webRemi/Exploit/blob/main/exploit1/vuln.c">vuln.c</a></p>
                 <h2>Attention</h2>
-                <p>Please remove the program when you finished the exploitation its really dangerous to keep them in your system since you were able to exploit this one, an attacker could abuse the setuid binary and owning root in your own system!</p>
+                <p>Please remove the program when you finished the exploitation it's really dangerous to keep them in your system since you were able to exploit this one, an attacker could abuse the setuid binary and owning root in your own system!</p>
                 <h2>Conclusion</h2>
-                <p>We sucessfully exploit our first C program, this was quite straightforward but we learned the basics. In the next post of this exploitation serie we will exploit a protected program.</p>
+                <p>We successfully exploit our first C program, this was quite straightforward but we learned the basics. In the next post of this exploitation series we will exploit a protected program.</p>
             </div>
             <div class="info">
                 <p>Program Exploitation</p>
@@ -605,7 +605,7 @@ void shell() {
             <h1>Reversing 1: Bypass license key checker program.</h1>
             <p class="date">Written on 2024-11-09</p>
             <h2>Resume</h2>
-            <p>Reverse engineering a C program under linux using radare2 to find the license key.</p>
+            <p>Reverse engineering a C program under Linux using radare2 to find the license key.</p>
             <div class="show-more" id="show-more-2">
                 <h2>Requirements</h2>
                 <li>Linux machine</li>
@@ -1058,7 +1058,7 @@ orax = 0xffffffffffffffff</pre>
        054   44    2C    ,                         │ 154   108   6C    l</pre>
                     </div>
                 </div>
-                <p>Using some command line linux tools, we can verify our suppositions: 0x6c -> 108 -> l</p>
+                <p>Using some command line Linux tools, we can verify our suppositions: 0x6c -> 108 -> l</p>
                 <div class="code">
                     <div class="output">
                         <pre data-hl="1">│           0x564bd73d52b6      0fb600         movzx eax, byte [rax]</pre>
@@ -1196,7 +1196,7 @@ orax = 0xffffffffffffffff</pre>
 0x7fffd45efb65  0000 00b0 503d d74b 5600 00a0 fb5e d4ff  ....P=.KV....^..</pre>
                     </div>
                 </div>
-                <p>Our doubts were comfirmed, the letter 'l' was replaced by the letter 's'. Our key has therefore been modified!</p>
+                <p>Our doubts were confirmed, the letter 'l' was replaced by the letter 's'. Our key has therefore been modified!</p>
                 <div class="code">
                     <div class="command">
                         <p>[0x564bd73d52c8]&gt; pd</p>
@@ -1572,7 +1572,7 @@ void check_key(char *new_key) {
             0x5585b9543327 ~    004883         add byte [rax - 0x7d], cl</pre>
                     </div>
                 </div>
-                <p>We see we entered the wrong key but no panick. This condition test if eax is equal to 0 if yes it will go to 'Correct' otherwise it will jump to 'Incorrect'.</p>
+                <p>We see we entered the wrong key but no panic. This condition test if eax is equal to 0 if yes it will go to 'Correct' otherwise it will jump to 'Incorrect'.</p>
                 <div class="code">
                     <div class="command">
                         <p>[0x5585b9543300]&gt; dr</p>
@@ -1821,7 +1821,7 @@ orax = 0xffffffffffffffff</pre>
 0x7fff3fe120a5  0000 00b0 40c4 66a9 5500 00e0 20e1 3fff  ....@.f.U... .?.</pre>
                     </div>
                 </div>
-                <p>See the string in memory with all the changes. So we discover direct the swaping. I really don't like skipping parts like this since i prefer analyzing slowly code and understand what happened.</p>
+                <p>See the string in memory with all the changes. So we discover direct the swapping. I really don't like skipping parts like this since I prefer analyzing slowly code and understand what happened.</p>
                 <h2>Conclusion</h2>
                 <p>By reading the assembly instructions and following the program flow we can easily determine the license key and if anti-analyze measures are deployed such as modifying the user input we have learned to determine them and bypass them. We also learned some cool bypass tricks and remember, the more you can read assembly the more you can understand any closed source code.</p>
             </div>
@@ -2036,11 +2036,11 @@ DR  1    192.168.0.10    jail-escape                    /usr/jails/steven1
                                 </pre>
                     </div>
                 </div>
-                <p>We have successfuly switched root privileges. Which concludes that with a little cooperation you can
-                    gain privileges on a freeBSD machine</p>
+                <p>We have successfully switched root privileges. Which concludes that with a little cooperation you can
+                    gain privileges on a FreeBSD machine</p>
                 <h2>Conclusion</h2>
                 <p>We managed to escape from the jail in the latest version of FreeBSD using the techniques of using
-                    living of the land and external user! Note that the conditions to meet are quite rare cases.</p>
+                    living off the land and external user! Note that the conditions to meet are quite rare cases.</p>
             </div>
             <div class="info">
                 <p>FreeBSD</p>
