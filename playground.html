@@ -51,8 +51,23 @@
                 </div>
                 <p>Want to reverse it yourself? Grab the <a href="playground/licenseChecker.wasm">licenseChecker.wasm</a> and its <a href="playground/licenseChecker.c">source</a>.</p>
             </fieldset>
+            <fieldset>
+                <h1>VaporCrack</h1>
+                <p class="date">Hash cracker from my projects, compiled from C to WebAssembly</p>
+                <p>This is <a href="projects.html">VaporCrack</a> running in your browser: same modes (identify, dictionary, combinator, brute) and same logic as the C tool. OpenSSL does not exist in the browser, so md4, md5, sha1, sha256, sha512, halfmd5 and ntlm were reimplemented in C. Type <span class="important">help</span> to get started.</p>
+                <div class="code terminal" id="vc-term">
+                    <div class="output">
+                        <pre id="vc-out"></pre>
+                        <form id="vc-form" autocomplete="off">
+                            <label for="vc-in"><span class="t-prompt">asx@cortex:~$ </span></label><input id="vc-in" type="text" spellcheck="false" autocapitalize="off">
+                        </form>
+                    </div>
+                </div>
+                <p>The original tool and its full source are on <a href="https://github.com/webRemi/VaporCrack">Github</a>, the browser version is <a href="playground/vaporcrack.c">here</a>.</p>
+            </fieldset>
             </div>
         <script src="js/script.js"></script>
         <script src="js/playground.js"></script>
+        <script src="js/vaporcrack.js"></script>
     </body>
 </html>
