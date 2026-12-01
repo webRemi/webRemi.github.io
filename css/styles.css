@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@500;600;800&display=swap');
+=@import url('https://fonts.googleapis.com/css2?family=Inter:wght@500;600;800&display=swap');
 
 @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&display=swap');
 
@@ -1024,3 +1024,49 @@ fieldset fieldset {
 .important {
     display: inline;
 }
+
+.name h1 a,
+.name h1 a:visited {
+    color: var(--text);
+    text-decoration: none;
+}
+
+.name h1 a:hover {
+    color: var(--accent);
+}
+
+.terminal .output form {
+    display: flex;
+    align-items: baseline;
+    margin: 0;
+    white-space: pre;
+}
+
+.terminal .output label {
+    color: var(--code-muted);
+}
+
+.terminal .output input {
+    flex: 1;
+    min-width: 0;
+    padding: 0;
+    border: none;
+    border-radius: 0;
+    outline: none;
+    background: transparent;
+    color: #e6edf3;
+    caret-color: #ff5f56;
+    font: inherit;
+}
+
+.terminal .output input:hover {
+    background: transparent;
+}
+
+.terminal .t-good,
+.terminal .t-bad {
+    font-weight: 700;
+}
+.terminal .output pre span{display:inline;white-space:pre-wrap}
+#vc-term .output{max-height:460px;overflow:auto}
+#vc-out span{white-space:pre}
