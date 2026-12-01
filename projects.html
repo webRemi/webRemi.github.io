@@ -88,7 +88,7 @@
                         <p>In the command output we can see that it has identified three possibilities: sha512, blake2b and whirlpool.</p>
                         <h2>Dictionary</h2>
                         <p>During a password cracking you can apply different attacks. The most common is the dictionary attack.</p>
-                        <p>A hash cracker tool, take a password, hash it with the alorithm asked. It do the same thing for words in the given dictionary. It then compares the two hashes and looks if they are the same. Finally if there are siblings, the cracked password is the word who was hashed.</p>
+                        <p>A hash cracker tool, take a password, hash it with the algorithm asked. It do the same thing for words in the given dictionary. It then compares the two hashes and looks if they are the same. Finally if there are siblings, the cracked password is the word who was hashed.</p>
                         <div class="code">
                             <div class="command">
                                 <p>asx@cortex:~$ VaporCrack -d -a blake2b hash Downloads/rockyou.txt</p>
@@ -121,7 +121,7 @@
                         </div>
                         <p>We must supply the mode, the algorithm, the hash and the wordlist.</p>
                         <h2>Bruteforce</h2>
-                        <p>The brute force mode was the most complex to implement because it had to use recursion and all possible combinations. This mode will try all the existing combinations starting from a to z then aa to zz going through the numbers the special carracteres and all possible existing ones.</p>
+                        <p>The brute force mode was the most complex to implement because it had to use recursion and all possible combinations. This mode will try all the existing combinations starting from a to z then aa to zz going through the numbers the special characters and all possible existing ones.</p>
                         <div class="code">
                             <div class="command">
                                 <p>asx@cortex:~$ VaporCrack -b -a blake2s hash full</p>
@@ -222,7 +222,7 @@ fd20e9a7b3fa451a
                         <h2>Notes</h2>
                         <p>VaporCrack is obviously a simple hash cracker without GPU optimization or multi-threading or with tons of options because it’s not my main goal to make the new hash cracker 2.0. But here is a basic and especially functional tool to add in the toolbox who allow you to crack quickly the hash.</p>
                         <h2>Conclusion</h2>
-                        <p>Having surfed the main aspects and functionalities of this tool, it is now easy to understand how a hash cracker works and how to develop a custom. Here is another project that could be ended to infinity by adding all the possible hash formats, all the existing attacks and optimizing endlessly. The basic being crafted it is not necessary to do more. Some optimized tools are available as discussed above and its now time to move to more complex tooling or program.</p>
+                        <p>Having surfed the main aspects and functionalities of this tool, it is now easy to understand how a hash cracker works and how to develop a custom. Here is another project that could be ended to infinity by adding all the possible hash formats, all the existing attacks and optimizing endlessly. The basic being crafted it is not necessary to do more. Some optimized tools are available as discussed above and it's now time to move to more complex tooling or program.</p>
                     </div>
                     <div class="info">
                         <p>Cryptography</p><p>C</p><p>Programming</p><p>Tools</p><p>Hash Cracking</p>
@@ -247,7 +247,7 @@ fd20e9a7b3fa451a
                             <li>Breadboards</li>
                             <li>Perfboards</li>
                             <li>Battery</li>
-                            <li>Multimetter</li>
+                            <li>Multimeter</li>
                             <li>Soldering iron</li>
                             <h3>Components</h3>
                             <li>7 segment display</li>
@@ -261,7 +261,7 @@ fd20e9a7b3fa451a
                             <li>Transistors</li>
                             <li>Dip socket</li>
                             <li>And more!</li>
-                        <p>The necessary matetial for this project</p>
+                        <p>The necessary material for this project</p>
                         <div class="project-image">
                             <img src="assets/projects/counterByte/material.webp">
                         </div>
@@ -278,7 +278,7 @@ fd20e9a7b3fa451a
                         <div class="project-image">
                             <img src="assets/projects/counterByte/prototype.webp">
                         </div>
-                        <p>The prototype fit in one breadborad. But additional components are required to make the second LED blink in rythm with the timer.</p>
+                        <p>The prototype fit in one breadboard. But additional components are required to make the second LED blink in rhythm with the timer.</p>
                         <p>Let's extend the prototype.</p>
                         <div class="project-image">
                             <img src="assets/projects/counterByte/prototype-extended.webp">
@@ -314,7 +314,7 @@ fd20e9a7b3fa451a
                         <div class="project-image">
                             <img src="assets/projects/counterByte/device-soldered-down.webp">
                         </div>
-                        <p>After many hours of endless debugging with the multimetter, the gadget is ready and can be compact and closed.</p>
+                        <p>After many hours of endless debugging with the multimeter, the gadget is ready and can be compact and closed.</p>
                         <div class="project-image">
                             <img src="assets/projects/counterByte/device-closed-side.webp">
                         </div>
@@ -363,11 +363,11 @@ fd20e9a7b3fa451a
                         <p>The first difficulty was to see where pacman is and determine the prohibited areas and how to prevent him from crossing them. To do this I used a system of 0 and 1 to compare its position quickly.</p>
                         <p>Then came a difficulty of having non-blocking keyboard keys on Linux. Which made me use the ncurses library. The problem is that with ncurses there is fast garbage in the terminal. It was therefore necessary to use certain screen cleaning functions in the library while maintaining the current elements.</p>
                         <p>Now we were facing a problem of making pacman dynamic and make the movement fluid. What could be realized using certain timing and some functions of cooling the terminal.</p>
-                        <p>The final problem was to be able to put pacman in automatic movement after a pressed key. But in doing ca it remained blocked against the wall without being able to enter other keys of keyboard. One has to use non-blocking functions.</p>
+                        <p>The final problem was to be able to put pacman in automatic movement after a pressed key. But in doing that it remained blocked against the wall without being able to enter other keys of keyboard. One has to use non-blocking functions.</p>
                         <h2>Conclusion</h2>
                         <p>Although challenging for a first program we are quite happy with the result that allows us to play a little in the terminal waiting for a load or an installation.</p>
                         <p>I still prefer to keep a less attractive version but on full terminal rather than dev with GTK or SDL because I found it more fun to have it directly in the terminal.</p>
-                        <p>Finally, you can observe a function before managing the ghosts that is not used. This is because unfortunately at the time I was simply not able to use multi-threading effectively and the implementation of fantomes came into conflict with the refresh of the screen for pacman.</p>
+                        <p>Finally, you can observe a function before managing the ghosts that is not used. This is because unfortunately at the time I was simply not able to use multi-threading effectively and the implementation of ghosts came into conflict with the refresh of the screen for pacman.</p>
                         <p>There will be some improvements to the game later. There will be some improvements to the game later. This program allowed me to get acquainted with C libraries and have a different logic.</p>
                     </div>
                     <div class="info">
