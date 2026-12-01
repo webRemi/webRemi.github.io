@@ -131,7 +131,7 @@ function colorizeCode() {
 function addCopyButtons() {
     document.querySelectorAll(".code").forEach(function (block) {
         var commands = block.querySelectorAll(".command");
-        if (!commands.length || !navigator.clipboard) return;
+        if (!commands.length || !navigator.clipboard || block.classList.contains("terminal")) return;
         var btn = document.createElement("button");
         btn.type = "button";
         btn.className = "copy-btn";
